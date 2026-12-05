@@ -36,6 +36,7 @@ const generateQuestions = async (req, res) => {
 
     // Save to Database
     const history = await InterviewHistory.create({
+      sourceResume: resumeId || null,
       userId: req.user._id,
       resume: resumeText,
       role: role.trim(),
@@ -45,6 +46,8 @@ const generateQuestions = async (req, res) => {
       weakSkills: aiResponse.weakSkills || [],
       questions: aiResponse.questions || []
     });
+
+    await require('../services/resumeRetention').checkSources(history, [resumeId], req.user._id);
 
     return res.status(201).json({
       success: true,

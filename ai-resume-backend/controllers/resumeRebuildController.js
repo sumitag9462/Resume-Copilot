@@ -45,6 +45,7 @@ const rebuildResume = async (req, res) => {
 
     // Save to Database
     const history = await ResumeBoostHistory.create({
+      sourceResume: resumeId || null,
       userId: req.user._id,
       originalResume: originalText,
       improvedResume: aiResponse.improvedResume,
@@ -56,6 +57,8 @@ const rebuildResume = async (req, res) => {
       keywordReport: aiResponse.keywordReport || { missing: [], added: [] },
       scores: aiResponse.scores || { grammar: 0, readability: 0, keywordMatch: 0, formatting: 0, content: 0, section: 0 }
     });
+
+    await require('../services/resumeRetention').checkSources(history, [resumeId], req.user._id);
 
     return res.status(201).json({
       success: true,

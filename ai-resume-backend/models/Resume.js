@@ -22,6 +22,7 @@ const resumeSchema = new mongoose.Schema(
       ref:      'User',     // Reference to the User model
       required: true
     },
+    deletionPending: { type: Boolean, default: false, index: true },
     fileName: {
       type:     String,
       required: true        // System-generated filename (e.g., userId-timestamp.pdf)
@@ -48,5 +49,9 @@ const resumeSchema = new mongoose.Schema(
     timestamps: true
   }
 );
+
+resumeSchema.pre(/^find/, function () {
+  if (!Object.hasOwn(this.getFilter(), 'deletionPending')) this.where({ deletionPending: { $ne: true } });
+});
 
 module.exports = mongoose.models.Resume || mongoose.model('Resume', resumeSchema);

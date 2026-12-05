@@ -195,6 +195,8 @@ const runArena = async (req, res, next) => {
         bestResults: runResult.bestResults
       });
 
+      await require('../services/resumeRetention').checkSources(historyRecord,
+        [inputs.resumeId, inputs.resumeIdA, inputs.resumeIdB], req.user._id);
       const isPartial = compareMode && runResult.results.some(r => r.error);
       return { historyRecord, isPartial };
     })();

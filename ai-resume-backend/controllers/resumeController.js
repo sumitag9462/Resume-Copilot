@@ -183,7 +183,7 @@ const getResumeFile = async (req, res, next) => {
     const resolvedPath = path.resolve(resume.filePath);
     const uploadsDir = path.resolve(__dirname, '../uploads/resumes');
 
-    if (!resolvedPath.startsWith(uploadsDir)) {
+    if (path.dirname(resolvedPath) !== uploadsDir) {
       return res.status(403).json({
         success: false,
         message: 'Invalid file path: Access denied outside uploads directory'
@@ -227,59 +227,14 @@ const getResumeFile = async (req, res, next) => {
 // @access  Private
 const deleteResume = async (req, res, next) => {
   try {
-    const resume = await Resume.findById(req.params.id);
-
-    if (!resume) {
-      return res.status(404).json({ success: false, message: 'Resume not found' });
-    }
-
-    if (resume.user.toString() !== req.user._id.toString()) {
+    const resume = await Resume.findOneAndUpdate(
+      { _id: req.params.id, user: req.user._id, deletionPending: { $in: [null, false, true] } },
+      { $set: { deletionPending: true } }, { returnDocument: 'after' }
+    );
+    if (!resume && await Resume.exists({ _id: req.params.id })) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
-
-    // Safely delete file from disk asynchronously
-    if (resume.filePath) {
-      try {
-        const resolvedPath = path.resolve(resume.filePath);
-        if (fs.existsSync(resolvedPath)) {
-          await fs.promises.unlink(resolvedPath);
-        }
-      } catch (e) {
-        console.warn('Filesystem cleanup warning during resume deletion:', e.message);
-      }
-    }
-
-    // Delete MongoDB document
-    await resume.deleteOne();
-
-    // Cascading relational cleanup
-    const Analysis = require('../models/Analysis');
-    const ArenaHistory = require('../models/ArenaHistory');
-    const InterviewHistory = require('../models/InterviewHistory');
-
-    try {
-      await Promise.all([
-        Analysis.deleteMany({ resume: resume._id }),
-        ArenaHistory.deleteMany({
-          userId: req.user._id,
-          $or: [
-            { 'input.resumeId': resume._id.toString() },
-            { 'input.resumeId': resume._id },
-            { 'input.resumeIdA': resume._id.toString() },
-            { 'input.resumeIdB': resume._id.toString() }
-          ]
-        }),
-        InterviewHistory.deleteMany({
-          userId: req.user._id,
-          $or: [
-            { resume: resume._id.toString() },
-            { resume: resume._id }
-          ]
-        })
-      ]);
-    } catch (cleanupErr) {
-      console.warn('Cascade cleanup partial warning during resume deletion:', cleanupErr.message);
-    }
+    if (resume) await require('../services/resumeRetention').finishDeletion(resume);
 
     res.status(200).json({
       success: true,

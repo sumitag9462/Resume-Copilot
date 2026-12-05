@@ -17,6 +17,7 @@ const messageSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 const copilotSessionSchema = new mongoose.Schema({
+  sourceResume: { type: mongoose.Schema.Types.ObjectId, ref: 'Resume', index: true, default: null },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

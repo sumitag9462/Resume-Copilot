@@ -38,3 +38,7 @@ ai-resume-frontend/scratch/
 
 # Ignore large video files
 *.mp4
+
+# Runtime documents never belong in version control.
+/uploads/
+/ai-resume-backend/uploads/

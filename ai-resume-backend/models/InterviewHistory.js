@@ -32,6 +32,7 @@ const questionSchema = new mongoose.Schema({
 });
 
 const interviewHistorySchema = new mongoose.Schema({
+  sourceResume: { type: mongoose.Schema.Types.ObjectId, ref: 'Resume', index: true, default: null },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
