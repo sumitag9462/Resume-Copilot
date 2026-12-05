@@ -142,7 +142,7 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <p className="text-2xl font-bold font-display text-white">Active</p>
+              <p className="text-2xl font-bold font-display text-white">Available in workspace</p>
             </div>
             <p className="text-xs text-slate-500 mt-1">
               Real-time career mentor

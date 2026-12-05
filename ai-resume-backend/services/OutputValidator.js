@@ -24,6 +24,8 @@ const validateFeatureOutput = (feature, output, inputs = {}) => {
     return { valid: false, error: 'Model output must be a valid non-empty JSON object' };
   }
 
+  const contractError = require('./featureContracts').outputError(feature, output);
+  if (contractError) return { valid: false, error: contractError };
   const sanitized = { ...output };
 
   switch (feature) {
@@ -100,17 +102,9 @@ const validateFeatureOutput = (feature, output, inputs = {}) => {
       }
 
       // Factuality check: Detect fabricated metrics
-      const originalText = inputs.bulletText || output.original || '';
-      const hadNumbers = /\d+|%|\$|million|billion/i.test(originalText);
-      const hasInventedNumbers = /\$[\d,]+|\b\d+%\b|\b\d+\s*(?:users|clients|customers|revenue)\b/i.test(output.enhanced);
-
-      if (!hadNumbers && hasInventedNumbers) {
-        // Grounding rule: replace fabricated metrics with placeholder to keep resume truthful
-        sanitized.enhanced = output.enhanced.replace(/\$[\d,]+(?:\.\d+)?(?:\s*(?:M|K|B|million|billion))?/gi, '[$ metrics]')
-                                            .replace(/\b\d+%/g, '[X%]');
-        sanitized.factualityNote = 'Unverified metrics in original bullet replaced with editable placeholders.';
-      }
-
+      const originalText = inputs.bulletText || '';
+      sanitized.enhanced = require('./groundClaims').groundClaims(originalText, output.enhanced);
+      sanitized.factualityNote = 'Check factual claims against your experience before exporting.';
       sanitized.original = originalText || output.original || '';
       sanitized.actionVerbsUsed = Array.isArray(output.actionVerbsUsed) ? output.actionVerbsUsed.filter(v => typeof v === 'string') : [];
       sanitized.grammarScore = clampScore(output.grammarScore) ?? 85;
@@ -124,6 +118,8 @@ const validateFeatureOutput = (feature, output, inputs = {}) => {
         return { valid: false, error: "Field 'improvedResume' must be a comprehensive markdown string (>50 chars)" };
       }
 
+      sanitized.improvedResume = require('./groundClaims').groundClaims(inputs.resumeText || '', output.improvedResume);
+      sanitized.truncationNotice = inputs.truncationNotice || null;
       sanitized.changes = Array.isArray(output.changes) ? output.changes : [];
       sanitized.recruiterFeedback = typeof output.recruiterFeedback === 'string' ? output.recruiterFeedback : '';
       sanitized.suggestions = Array.isArray(output.suggestions) ? output.suggestions.filter(s => typeof s === 'string') : [];
@@ -189,7 +185,7 @@ const validateFeatureOutput = (feature, output, inputs = {}) => {
       const range = output.salaryRange || {};
       sanitized.salaryRange = {
         min: typeof range.min === 'number' ? Math.max(0, range.min) : 0,
-        median: typeof range.median === 'number' ? Math.max(0, range.median) : 0,
+        ...(range.median === undefined ? {} : { median: range.median }),
         max: typeof range.max === 'number' ? Math.max(0, range.max) : 0,
         currency: typeof range.currency === 'string' ? range.currency : 'USD'
       };

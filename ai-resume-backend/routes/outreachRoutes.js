@@ -2,12 +2,12 @@ const express = require('express');
 const router = express.Router();
 const outreachService = require('../services/outreachService');
 const Resume = require('../models/Resume');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requireVerified } = require('../middleware/authMiddleware');
 
 // @route   POST /api/outreach/generate
 // @desc    Generate cold email and LinkedIn connection request
 // @access  Private
-router.post('/generate', protect, async (req, res) => {
+router.post('/generate', protect, requireVerified, async (req, res) => {
   try {
     const { targetRole, companyName, tone, resumeId } = req.body;
 

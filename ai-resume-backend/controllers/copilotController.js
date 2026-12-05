@@ -1,3 +1,4 @@
+const ResumeDocument = require('../models/Resume');
 // ============================================================
 // controllers/copilotController.js
 // AI Career Copilot — Streaming Chat Controller
@@ -191,7 +192,7 @@ const streamChat = async (req, res) => {
       if (!msg || typeof msg !== 'object') {
         return res.status(400).json({ success: false, message: `Invalid message object at index ${i}.` });
       }
-      const role = msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
+      const role = msg.role === 'assistant' || msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
       if (typeof msg.content !== 'string' || msg.content.trim().length === 0) {
         return res.status(400).json({ success: false, message: `Message at index ${i} must have non-empty text content.` });
       }
@@ -217,6 +218,31 @@ const streamChat = async (req, res) => {
       }
     }
 
+    const latestMessage = sanitizedMessages.at(-1);
+    const turnId = latestMessage.id || crypto.randomUUID();
+    const replyId = turnId + ':reply';
+    let selectedText = '';
+    if (existingSession?.sourceResume) {
+      const source = await ResumeDocument.findOne({ _id: existingSession.sourceResume, user: req.user._id }).select('extractedText');
+      if (!source) return res.status(404).json({ message: 'Selected resume no longer available.' });
+      selectedText = source.extractedText.slice(0, 25000);
+    }
+    if (existingSession) {
+      const claimed = await CopilotSession.updateOne({
+        _id: existingSession._id, userId: req.user._id, 'messages.id': { $nin: [turnId, replyId] }
+      }, { $push: { messages: { $each: [
+        { id: turnId, role: 'user', content: latestMessage.content, status: 'complete' },
+        { id: replyId, role: 'assistant', content: '', status: 'pending' }
+      ] } } });
+      if (!claimed.modifiedCount) return res.status(409).json({ message: 'Turn already submitted. Reload the conversation.' });
+    }
+    const saveReply = async (status, content) => {
+      if (existingSession) await CopilotSession.updateOne(
+        { _id: existingSession._id, userId: req.user._id, 'messages.id': replyId },
+        { $set: { 'messages.$.content': content, 'messages.$.status': status } }
+      );
+    };
+
     // Set SSE headers
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -225,7 +251,7 @@ const streamChat = async (req, res) => {
     res.flushHeaders();
 
     // Check for slash commands in latest message
-    const latestMessage = sanitizedMessages[sanitizedMessages.length - 1];
+
     let userContent = latestMessage.content;
     const slashDetected = detectSlashCommand(userContent);
 
@@ -234,12 +260,13 @@ const streamChat = async (req, res) => {
     }
 
     // Build chat history for Gemini
-    const history = sanitizedMessages.slice(0, -1).map((msg) => ({
-      role: msg.role === 'model' ? 'model' : 'user',
+    const historySource = existingSession ? existingSession.messages.filter(m => m.content && (!m.status || m.status === 'complete')).slice(-48) : sanitizedMessages.slice(0, -1);
+    const history = historySource.map((msg) => ({
+      role: msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user',
       parts: [{ text: msg.content }],
     }));
 
-    const safeResumeText = typeof resumeText === 'string' ? resumeText.slice(0, 30000) : '';
+    const safeResumeText = existingSession ? selectedText : (typeof resumeText === 'string' ? resumeText.slice(0, 25000) : '');
     const safeJD = typeof jobDescription === 'string' ? jobDescription.slice(0, 15000) : '';
     const safeCompany = typeof companyName === 'string' ? companyName.slice(0, 200) : '';
     const safeRole = typeof targetRole === 'string' ? targetRole.slice(0, 200) : '';
@@ -253,7 +280,9 @@ const streamChat = async (req, res) => {
 
     // Abort upstream work if client disconnects (A15)
     let clientDisconnected = false;
-    req.on('close', () => {
+    const upstream = new AbortController();
+    res.on('close', () => {
+      upstream.abort();
       clientDisconnected = true;
     });
 
@@ -275,7 +304,7 @@ const streamChat = async (req, res) => {
           });
 
           const chat = model.startChat({ history });
-          const result = await chat.sendMessageStream(userContent);
+          const result = await chat.sendMessageStream(userContent, { signal: upstream.signal, timeout: 45000 });
 
           for await (const chunk of result.stream) {
             if (clientDisconnected) break;
@@ -294,6 +323,7 @@ const streamChat = async (req, res) => {
 
           // A15: If any chunk has already reached the client, NEVER transparently retry and duplicate chunks!
           if (chunksSent > 0) {
+            await saveReply('interrupted', accumulatedResponse);
             res.write(`data: ${JSON.stringify({ error: 'Stream interrupted. Please retry.', interrupted: true })}\n\n`);
             res.end();
             return;
@@ -314,32 +344,19 @@ const streamChat = async (req, res) => {
     }
 
     if (clientDisconnected) {
+      await saveReply('interrupted', accumulatedResponse);
       res.end();
       return;
     }
 
     if (!success) {
+      await saveReply('failed', accumulatedResponse);
       res.write(`data: ${JSON.stringify({ error: 'Our AI models are currently experiencing extremely high demand. Please wait a moment and try again.' })}\n\n`);
     } else {
+      await saveReply('complete', accumulatedResponse);
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
 
-      // Atomically append new interaction to user session if session exists (A34)
-      if (existingSession && accumulatedResponse) {
-        const userMsg = {
-          role: 'user',
-          content: latestMessage.content,
-          id: latestMessage.id || crypto.randomUUID()
-        };
-        const assistantMsg = {
-          role: 'assistant',
-          content: accumulatedResponse,
-          id: crypto.randomUUID()
-        };
-        await CopilotSession.updateOne(
-          { _id: existingSession._id, userId: req.user._id },
-          { $push: { messages: { $each: [userMsg, assistantMsg] } } }
-        ).catch(() => {});
-      }
+
     }
 
     res.end();
@@ -411,12 +428,18 @@ const getSession = async (req, res) => {
 // @access  Private
 const createSession = async (req, res) => {
   try {
-    const { title, messages } = req.body;
+    const { title, messages, sourceResume = null } = req.body;
+    if (sourceResume && (!mongoose.isObjectIdOrHexString(sourceResume) ||
+      !await ResumeDocument.exists({ _id: sourceResume, user: req.user._id }))) {
+      return res.status(404).json({ message: 'Selected resume unavailable' });
+    }
     const session = await CopilotSession.create({
       userId: req.user._id,
+      sourceResume,
       title: title || 'New Conversation',
       messages: messages || []
     });
+    await require('../services/resumeRetention').checkSources(session, [sourceResume], req.user._id);
     res.status(201).json(session);
   } catch (error) {
     console.error('Create Session Error:', error);
@@ -450,12 +473,7 @@ const updateSession = async (req, res) => {
         };
       }
     } else if (Array.isArray(messages)) {
-      const validated = messages.slice(-50).map(m => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: typeof m.content === 'string' ? m.content.trim().slice(0, 4000) : '',
-        id: m.id || crypto.randomUUID()
-      })).filter(m => m.content.length > 0);
-      updateOps.$set = { ...(updateOps.$set || {}), messages: validated };
+      return res.status(409).json({ message: 'Use an individual message append to preserve conversation history.' });
     }
 
     const session = await CopilotSession.findOneAndUpdate(

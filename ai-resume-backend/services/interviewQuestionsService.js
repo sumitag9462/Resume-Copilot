@@ -1,6 +1,6 @@
 const { generateContentWithFallback } = require("./aiHelper");
 
-const generateInterviewQuestions = async (resumeText, jobRole = "", jobDescription = "") => {
+const generateInterviewQuestions = async (resumeText, jobRole = "", jobDescription = "", options = {}) => {
   if (!resumeText || resumeText.trim().length < 50) {
     throw new Error("Please provide at least some resume content.");
   }
@@ -63,7 +63,9 @@ Schema:
   ]
 }`;
 
-  const result = await generateContentWithFallback(prompt, { maxOutputTokens: 6000 });
+  const requested = options.category && options.category !== 'Mixed' ? 'Use only the ' + options.category + ' category, overriding the mixed distribution.' : '';
+  const level = options.difficulty && options.difficulty !== 'Mixed' ? 'Use difficulty ' + options.difficulty + ' for every question.' : '';
+  const result = await generateContentWithFallback([prompt, requested, level].join('\n'), { maxOutputTokens: 6000 });
 
   const raw = result.response.text().trim();
   const match = raw.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
@@ -73,11 +75,11 @@ Schema:
   try {
     parsed = JSON.parse(cleaned);
   } catch (err) {
-    console.error("Gemini raw output:", raw);
+
     throw new Error("AI returned invalid JSON format. Please try again.");
   }
 
-  if (!parsed.questions || !Array.isArray(parsed.questions)) {
+  if (!Array.isArray(parsed.questions) || !parsed.questions.length || !parsed.questions.every(q => q && typeof q.question === 'string' && q.question.trim() && typeof q.expectedAnswer === 'string' && q.expectedAnswer.trim())) {
     throw new Error("AI response missing questions array.");
   }
 

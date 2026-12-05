@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 // =============================================================
 // src/App.jsx — ROUTER CONFIGURATION
 //
@@ -28,24 +29,24 @@ import CommandPalette from './components/ui/CommandPalette'
 import PageWrapper from './components/layout/PageWrapper'
 
 // Public pages
-import LandingPage          from './pages/LandingPage'
-import LoginPage            from './pages/Auth/Login'
-import RegisterPage         from './pages/Auth/Register'
-import ForgotPasswordPage   from './pages/Auth/ForgotPassword'
-import ResetPasswordPage    from './pages/Auth/ResetPasswordPage'
-import VerifyEmailPage      from './pages/Auth/VerifyEmailPage'
+const LandingPage = lazy(() => import('./pages/LandingPage'))
+const LoginPage = lazy(() => import('./pages/Auth/Login'))
+const RegisterPage = lazy(() => import('./pages/Auth/Register'))
+const ForgotPasswordPage = lazy(() => import('./pages/Auth/ForgotPassword'))
+const ResetPasswordPage = lazy(() => import('./pages/Auth/ResetPasswordPage'))
+const VerifyEmailPage = lazy(() => import('./pages/Auth/VerifyEmailPage'))
 
 // Protected pages
-import DashboardPage        from './pages/DashboardPage'
-import ResumesPage          from './pages/ResumesPage'
-import ResumeBoostPage      from './pages/ResumeBoostPage'
-import InterviewPrepPage    from './pages/InterviewPrepPage'
-import AnalyzerPage         from './pages/AnalyzerPage'
-import JDMatchPage          from './pages/JDMatchPage'
-import CoverLetterPage      from './pages/CoverLetterPage'
-import SettingsPage         from './pages/SettingsPage'
-import ResumeComparisonPage from './pages/ResumeComparisonPage'
-import CopilotPage          from './pages/CopilotPage'
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const ResumesPage = lazy(() => import('./pages/ResumesPage'))
+const ResumeBoostPage = lazy(() => import('./pages/ResumeBoostPage'))
+const InterviewPrepPage = lazy(() => import('./pages/InterviewPrepPage'))
+const AnalyzerPage = lazy(() => import('./pages/AnalyzerPage'))
+const JDMatchPage = lazy(() => import('./pages/JDMatchPage'))
+const CoverLetterPage = lazy(() => import('./pages/CoverLetterPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const ResumeComparisonPage = lazy(() => import('./pages/ResumeComparisonPage'))
+const CopilotPage = lazy(() => import('./pages/CopilotPage'))
 
 const App = () => {
   const location = useLocation();
@@ -53,6 +54,7 @@ const App = () => {
     <>
       <ScrollProgress />
       <CommandPalette />
+      <Suspense fallback={<p role="status">Loading page…</p>}>
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
           {/* ── PUBLIC ROUTES ─────────────────────────────────── */}
@@ -114,6 +116,7 @@ const App = () => {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AnimatePresence>
+      </Suspense>
     </>
   )
 }

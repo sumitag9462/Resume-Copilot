@@ -308,7 +308,7 @@ afterEach(async () => {
     ArenaHistory.deleteMany({})
   ]);
 
-  const uploadDir = path.join(__dirname, '..', 'uploads', 'resumes');
+  const uploadDir = require('../config/uploadDirectory');
   if (fs.existsSync(uploadDir)) {
     for (const file of fs.readdirSync(uploadDir)) {
       try {
@@ -2567,9 +2567,9 @@ describe('Resume Copilot Backend API - Comprehensive Test Suite', () => {
       const frontendPkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'ai-resume-frontend', 'package.json'), 'utf8'));
 
       expect(backendPkg.engines).toBeDefined();
-      expect(backendPkg.engines.node).toBe('>=18.0.0');
+      expect(backendPkg.engines.node).toBe('24.x');
       expect(frontendPkg.engines).toBeDefined();
-      expect(frontendPkg.engines.node).toBe('>=18.0.0');
+      expect(frontendPkg.engines.node).toBe('24.x');
     });
 
     test('A42/A44: Feature registry contains 17 authoritative features matching FEATURE_COUNT', () => {
@@ -2583,4 +2583,46 @@ describe('Resume Copilot Backend API - Comprehensive Test Suite', () => {
 
   });
 
+});
+
+describe('December remediation integration regressions', () => {
+  test('real upload and interview writer survive failed cleanup only until deletion retry', async () => {
+    const { token } = await createUserAndToken('cascade-fixture@example.invalid');
+    const headers = { Authorization: 'Bearer ' + token };
+    const upload = await request(app).post('/api/resume/upload').set(headers).attach('resume', samplePdfPath);
+    expect(upload.status).toBe(201);
+    const id = upload.body.resume._id;
+    const created = await request(app).post('/api/interview/generate').set(headers).send({ resumeId: id, role:'Engineer' });
+    expect(created.status).toBe(201);
+    const Model = require('../models/InterviewHistory');
+    expect(await Model.countDocuments({ sourceResume:id })).toBe(1);
+    const fault = jest.spyOn(Model,'deleteMany').mockRejectedValueOnce(new Error('simulated cleanup failure'));
+    try { expect((await request(app).delete('/api/resume/'+id).set(headers)).status).toBeGreaterThanOrEqual(500); }
+    finally { fault.mockRestore(); }
+    expect((await request(app).get('/api/resume/'+id+'/file').set(headers)).status).toBe(404);
+    for (let i=0;i<2;i++) expect((await request(app).delete('/api/resume/'+id).set(headers)).status).toBe(200);
+    expect(await Model.countDocuments({ sourceResume:id })).toBe(0);
+  });
+
+  test('verified workspace policy also covers session summaries and AI requests', async () => {
+    const { token } = await createUserAndToken('pending@example.invalid','Pending','ReviewPass42!',false);
+    for (const route of ['/api/copilot/sessions','/api/interview/history','/api/arena/history','/api/resume/all']) {
+      expect((await request(app).get(route).set('Authorization','Bearer '+token)).status).toBe(403);
+    }
+  });
+
+  test('saved turn identities prevent duplicate appends and client-side history replacement', async () => {
+    const { token } = await createUserAndToken('turns@example.invalid');
+    const headers = { Authorization:'Bearer '+token };
+    const created = await request(app).post('/api/copilot/sessions').set(headers).send({ title:'Practice' });
+    const id = created.body._id;
+    const send = turn => request(app).post('/api/copilot/chat').set(headers).send({ sessionId:id, messages:[{role:'user',id:turn,content:'Prepare me for an interview'}] });
+    const parallel = await Promise.all([send('turn-a'),send('turn-a')]);
+    expect(parallel.map(r=>r.status).sort()).toEqual([200,409]);
+    expect((await send('turn-b')).status).toBe(200);
+    const route='/api/copilot/sessions/'+id;
+    expect((await request(app).put(route).set(headers).send({messages:[]})).status).toBe(409);
+    const detail=await request(app).get(route).set(headers);
+    expect(detail.body.messages.map(m=>m.id)).toEqual(['turn-a','turn-a:reply','turn-b','turn-b:reply']);
+  });
 });

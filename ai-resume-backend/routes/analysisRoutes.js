@@ -18,7 +18,7 @@
 
 const express  = require('express');
 const router   = express.Router();
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requireVerified } = require('../middleware/authMiddleware');
 const {
   runATSAnalysis,
   matchWithJob,
@@ -29,7 +29,7 @@ const {
 } = require('../controllers/analysisController');
 
 // All analysis routes require login
-router.use(protect);
+router.use(protect, requireVerified);
 
 // ── DASHBOARD STATS ─────────────────────────────────────────
 // IMPORTANT: MUST come before /:id

@@ -263,7 +263,7 @@ const AnalyzerPage = () => {
             
             <div className="flex flex-col sm:flex-row items-end gap-4">
               <div className="flex-1 w-full">
-                <label className="mb-2 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                <label htmlFor="ats-resume" className="mb-2 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
                   Select Target Resume
                 </label>
                 {loadingResumes ? (
@@ -277,7 +277,7 @@ const AnalyzerPage = () => {
                   </div>
                 ) : (
                   <div className="relative">
-                    <select
+                    <select id="ats-resume"
                       value={selectedResumeId}
                       onChange={(e) => setSelectedResumeId(e.target.value)}
                       className="w-full h-[52px] appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 pr-10 text-[14px] text-white outline-none transition-all focus:border-accent-violet/50 focus:ring-1 focus:ring-accent-violet/50"

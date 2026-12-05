@@ -10,9 +10,9 @@
 const express = require("express");
 const router = express.Router();
 const { analyzeText, analyzeByResumeId } = require("../controllers/weakLanguageController");
-const { protect } = require("../middleware/authMiddleware"); // your existing middleware
+const { protect, requireVerified } = require("../middleware/authMiddleware"); // your existing middleware
 
-router.post("/text", protect, analyzeText);                      // paste raw text
-router.get("/resume/:resumeId", protect, analyzeByResumeId);     // by uploaded resume
+router.post("/text", protect, requireVerified, analyzeText);                      // paste raw text
+router.get("/resume/:resumeId", protect, requireVerified, analyzeByResumeId);     // by uploaded resume
 
 module.exports = router;

@@ -54,6 +54,7 @@ Return ONLY a JSON object with this exact structure (no markdown, no backticks, 
     throw new Error("AI response missing required fields.");
   }
 
+  parsed.enhanced = require('./groundClaims').groundClaims(bulletText, parsed.enhanced);
   return parsed;
 };
 

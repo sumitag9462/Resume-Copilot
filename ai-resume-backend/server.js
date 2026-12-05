@@ -5,10 +5,14 @@
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 
-dotenv.config();
+if (process.env.NODE_ENV !== 'test') dotenv.config();
 
 // Ensure critical environment variables are present
 const requiredEnv = ['MONGO_URI', 'JWT_SECRET', 'GEMINI_API_KEY'];
+if (process.env.NODE_ENV === 'production') {
+  requiredEnv.push('JWT_RESET_SECRET', 'CLIENT_URL');
+  if (process.env.JWT_SECRET === process.env.JWT_RESET_SECRET) throw new Error('Configure independent signing secrets.');
+}
 const missingEnv = requiredEnv.filter(env => !process.env[env]);
 
 if (missingEnv.length > 0) {
@@ -20,7 +24,7 @@ if (missingEnv.length > 0) {
 // Warn about missing but optional email config
 if (!process.env.BREVO_API_KEY) {
   console.warn('\n⚠️  STARTUP WARNING: BREVO_API_KEY is not configured.');
-  console.warn('   OTP emails will not be sent via Brevo; OTP codes will fall back to stdout/terminal logs only.\n');
+  console.warn('   OTP emails will not be sent via Brevo; configure SMTP or Brevo to deliver verification codes.\n');
 }
 
 const connectDB = require('./config/db');

@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requireVerified } = require('../middleware/authMiddleware');
 const {
     updateProfile,
     updatePassword,
@@ -9,7 +9,7 @@ const {
 } = require('../controllers/userController');
 
 // All user routes require authentication
-router.use(protect);
+router.use(protect, requireVerified);
 
 router.put('/profile', updateProfile);
 router.put('/password', updatePassword);

@@ -1,3 +1,4 @@
+import { getResumeFile } from '../api/resumeApi';
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -45,6 +46,14 @@ const ResumesPage = () => {
     }
   }
 
+  const download = async resume => {
+    try {
+      const data = await getResumeFile(resume._id, true);
+      const href = URL.createObjectURL(data);
+      const link = document.createElement('a'); link.href = href; link.download = resume.originalName;
+      link.click(); setTimeout(() => URL.revokeObjectURL(href), 1000);
+    } catch { toast.error('Download failed. Please retry.'); }
+  };
   const handleDelete = async (id, name) => {
     if (!window.confirm(`Delete "${name}"? This cannot be undone.`)) return
     setDeleting(id)
@@ -177,10 +186,11 @@ const ResumesPage = () => {
                           <Files className="h-6 w-6 text-slate-400 transition-colors duration-500 group-hover:text-accent-violet-light" />
                         </div>
                         <div className="flex flex-col items-end gap-2">
+                           <button type="button" onClick={() => download(resume)}>Download original</button>
                            <button
                             onClick={() => handleDelete(resume._id, resume.originalName)}
                             disabled={deleting === resume._id}
-                            className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-slate-500 opacity-0 transition-all group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30"
+                            className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-slate-500 opacity-0 transition-all group-hover:opacity-100 focus:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30"
                             title="Delete resume"
                           >
                             {deleting === resume._id

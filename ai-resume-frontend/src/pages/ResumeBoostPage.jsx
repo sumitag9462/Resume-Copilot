@@ -40,14 +40,7 @@ const ResumeBoostPage = () => {
   const [pdfContent, setPdfContent] = useState("");
 
   useEffect(() => {
-    fetchResumes();
-  }, []);
-
-  useEffect(() => {
-    fetchHistory();
-  }, [activeTab]);
-
-  const fetchResumes = async () => {
+    const fetchResumes = async () => {
     try {
       const res = await getAllResumes();
       if (res.success) {
@@ -62,7 +55,11 @@ const ResumeBoostPage = () => {
     }
   };
 
-  const fetchHistory = async () => {
+    fetchResumes();
+  }, [preselectedId]);
+
+  useEffect(() => {
+    const fetchHistory = async () => {
     setLoadingHistory(true);
     try {
       const res = await getArenaHistory(activeTab === "boost" ? "resume_boost" : "resume_rebuilder");
@@ -76,6 +73,9 @@ const ResumeBoostPage = () => {
       setLoadingHistory(false);
     }
   };
+
+    fetchHistory();
+  }, [activeTab]);
 
   const handleToggleSubFeature = (tab) => {
     setActiveTab(tab);
@@ -225,6 +225,7 @@ const ResumeBoostPage = () => {
             </h4>
             <span className="text-[10px] bg-white/5 border border-white/10 px-2 py-1 rounded text-slate-400 font-mono">MARKDOWN</span>
           </div>
+          {output.truncationNotice && <p role="status">{output.truncationNotice}</p>}
           <pre className="text-sm text-slate-300 leading-relaxed bg-[#0A0B0F] p-6 rounded-2xl border border-white/5 whitespace-pre-wrap font-mono max-h-[600px] overflow-y-auto custom-scrollbar shadow-inner">
             {rebuiltText}
           </pre>

@@ -9,6 +9,8 @@ const AIStreamingOutput = ({
 }) => {
   const [displayed, setDisplayed] = useState('');
   const [isDone, setIsDone] = useState(false);
+  const completion = useRef(onComplete);
+  useEffect(() => { completion.current = onComplete; }, [onComplete]);
   const indexRef = useRef(0);
   const timerRef = useRef(null);
 
@@ -35,7 +37,7 @@ const AIStreamingOutput = ({
         timerRef.current = setTimeout(stream, 8);
       } else {
         setIsDone(true);
-        onComplete?.();
+        completion.current?.();
       }
     };
 

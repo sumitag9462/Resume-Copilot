@@ -12,7 +12,7 @@ const { getGenAIInstance } = require("./KeyManager");
 /**
  * Executes a prompt on a single Gemini model with timing and token usage.
  */
-const runModelQuery = async (feature, inputs, modelKey, prompt) => {
+const runModelQuery = async (feature, inputs, modelKey, prompt, signal) => {
   const modelConfig = MODELS[modelKey];
   if (!modelConfig) {
     return {
@@ -50,9 +50,10 @@ const runModelQuery = async (feature, inputs, modelKey, prompt) => {
     while (attempt <= maxRetries) {
       try {
         console.log(`[Arena Engine] Querying ${modelKey} (${actualModelUsed}) for ${feature} (attempt ${attempt}/${maxRetries})...`);
-        result = await modelInstance.generateContent(prompt);
+        result = await modelInstance.generateContent(prompt, { signal, timeout: 25000 });
         break; // Success
       } catch (err) {
+        if (signal?.aborted) throw err;
         const isModelUnavailable = 
           err.message?.includes("404") || 
           err.message?.includes("no longer available") ||
@@ -178,13 +179,17 @@ const runModelQuery = async (feature, inputs, modelKey, prompt) => {
  * @param {boolean} compareMode Whether to execute multiple models in parallel
  * @returns {object} Finished arena record (results list, winner key, bestResults tags)
  */
-const executeArenaRun = async (feature, inputs, selectedModel, compareMode) => {
+const executeArenaRun = async (feature, inputs, selectedModel, compareMode, signal) => {
   const featConfig = FEATURES[feature];
   if (!featConfig) {
     throw new Error(`Unsupported feature key: '${feature}'`);
   }
 
   // Generate prompt once using input details
+  if (feature === 'resume_rebuilder') {
+    const prepared = require('./rebuildInput').prepareRebuild(inputs.resumeText);
+    inputs = { ...inputs, resumeText: prepared.text, truncationNotice: prepared.truncationNotice };
+  }
   const prompt = featConfig.buildPrompt(inputs);
 
   let results = [];
@@ -192,7 +197,7 @@ const executeArenaRun = async (feature, inputs, selectedModel, compareMode) => {
   if (!compareMode) {
     // Single Model Mode
     const targetModel = getRouteModel(feature, selectedModel);
-    const resultObj = await runModelQuery(feature, inputs, targetModel, prompt);
+    const resultObj = await runModelQuery(feature, inputs, targetModel, prompt, signal);
     results = [resultObj];
   } else {
     // Parallel Comparison Mode (A06: compare distinct models only, never duplicate models)
@@ -200,7 +205,7 @@ const executeArenaRun = async (feature, inputs, selectedModel, compareMode) => {
     const modelsToRun = DISTINCT_ARENA_MODELS || ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
     
     const parallelPromises = modelsToRun.map(modelKey => 
-      runModelQuery(feature, inputs, modelKey, prompt)
+      runModelQuery(feature, inputs, modelKey, prompt, signal)
     );
     
     results = await Promise.all(parallelPromises);

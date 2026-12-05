@@ -11,7 +11,7 @@ import { Navigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
 const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, user } = useAuth()
 
   if (isLoading) {
     return (
@@ -28,6 +28,7 @@ const ProtectedRoute = ({ children }) => {
     return <Navigate to="/login" replace />
   }
 
+  if (user?.isVerified === false) return <Navigate to={'/verify-email?email=' + encodeURIComponent(user.email)} replace />;
   return children
 }
 

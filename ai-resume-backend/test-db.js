@@ -1,21 +1,11 @@
-const mongoose = require('mongoose');
-const Resume = require('./models/Resume');
+// Read-only connectivity diagnostic. Never enumerate or mutate user records.
 require('dotenv').config();
-
-mongoose.connect(process.env.MONGO_URI).then(async () => {
-  console.log("Connected");
-  const resumes = await Resume.find({});
-  if (resumes.length > 0) {
-    const r = resumes[0];
-    console.log("Found resume:", r._id, r.fileName);
-    try {
-      await r.deleteOne();
-      console.log("Deleted successfully");
-    } catch(e) {
-      console.error("Delete failed:", e);
-    }
-  } else {
-    console.log("No resumes found");
-  }
-  process.exit(0);
-}).catch(console.error);
+const mongoose = require('mongoose');
+(async () => {
+  try {
+    await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
+    await mongoose.connection.db.command({ ping: 1 });
+    console.log('MongoDB ping succeeded');
+  } catch { console.error('MongoDB ping failed'); process.exitCode = 1; }
+  finally { await mongoose.disconnect(); }
+})();

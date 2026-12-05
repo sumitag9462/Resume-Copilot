@@ -1,10 +1,10 @@
 // src/pages/CopilotPage.jsx
 import { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { getAllResumes } from '../api/resumeApi';
 import CopilotLayout from '../components/copilot/CopilotLayout';
 import MessageList from '../components/copilot/MessageList';
 import InputComposer from '../components/copilot/InputComposer';
-import { streamCopilotChat, generateConversationTitle, getSessions, createSession, updateSession, deleteSession } from '../api/copilotApi';
+import { streamCopilotChat, getSession, getSessions, createSession, updateSession, deleteSession } from '../api/copilotApi';
 import DashboardLayout from '../components/layout/DashboardLayout';
 import toast from 'react-hot-toast';
 
@@ -19,150 +19,88 @@ export default function CopilotPage() {
   
   const abortControllerRef = useRef(null);
 
-  // Load sessions on mount
+  const [resumes, setResumes] = useState([]);
+  const [sourceResume, setSourceResume] = useState('');
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const epoch = useRef(0);
+  const busy = useRef(false);
+
   useEffect(() => {
-    loadSessions();
+    const sessionEpoch = epoch;
+    let mounted = true;
+    Promise.all([getSessions(), getAllResumes()]).then(([history, library]) => {
+      if (mounted) { setSessions(history); setResumes(library.resumes || []); }
+    }).catch(() => { if (mounted) toast.error('Could not load workspace'); });
+    return () => { mounted = false; sessionEpoch.current++; abortControllerRef.current?.abort(); };
   }, []);
 
-  const loadSessions = async () => {
-    try {
-      const data = await getSessions();
-      setSessions(data);
-    } catch (error) {
-      toast.error('Failed to load sessions');
-      console.error(error);
-    }
-  };
-
-  // Stop currently streaming message
-  const handleStop = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
+  const handleSelectSession = async (session) => {
+    const generation = ++epoch.current;
+    abortControllerRef.current?.abort();
+    busy.current = false;
     setIsStreaming(false);
-    
-    // Save whatever chunk we received so far
-    if (streamingContent) {
-      const finalMsg = { role: 'assistant', content: streamingContent, id: Date.now().toString() };
-      setMessages(prev => {
-        const newHistory = [...prev, finalMsg];
-        if (activeSessionId) {
-          updateSession(activeSessionId, { messages: newHistory }).catch(console.error);
-        }
-        return newHistory;
-      });
-      setStreamingContent('');
-    }
+    setStreamingContent('');
+    setMessages([]);
+    setActiveSessionId(session._id);
+    setLoadingDetail(true);
+    try {
+      const detail = await getSession(session._id);
+      if (generation !== epoch.current) return;
+      setMessages(detail.messages);
+      setSourceResume(detail.sourceResume || '');
+      setLoadingDetail(false);
+    } catch { if (generation === epoch.current) toast.error('Could not load conversation. Select it to retry.'); }
   };
 
-  const handleSend = async (content, specificMessages = null) => {
-    if (isStreaming) return;
-    
-    const newUserMsg = { role: 'user', content, id: Date.now().toString() };
-    const chatHistory = specificMessages || [...messages, newUserMsg];
-    
-    // Update UI immediately
-    if (!specificMessages) {
-      setMessages(chatHistory);
-    }
-    
+  const handleStop = () => {
+    abortControllerRef.current?.abort();
+    epoch.current++;
+    busy.current = false;
+    setIsStreaming(false);
+    setMessages(prev => [...prev, { id: crypto.randomUUID(), role: 'assistant', content: streamingContent, status: 'interrupted' }]);
+    setStreamingContent('');
+  };
+
+  const handleSend = async content => {
+    if (busy.current || loadingDetail || !content.trim()) return;
+    busy.current = true;
+    const generation = ++epoch.current;
     setIsStreaming(true);
     setStreamingContent('');
-
-    // If this is a new chat, create it in DB first
-    let currentSessionId = activeSessionId;
-    if (!currentSessionId) {
-      try {
-        const newSession = await createSession('New Conversation', chatHistory);
-        currentSessionId = newSession._id;
-        setActiveSessionId(currentSessionId);
-        // Refresh sidebar
-        setSessions(prev => [newSession, ...prev]);
-        
-        // Auto-generate title in background
-        generateConversationTitle(content).then(async (title) => {
-          await updateSession(newSession._id, { title });
-          setSessions(prev => prev.map(s => s._id === newSession._id ? { ...s, title } : s));
-        });
-      } catch (err) {
-        console.error("Failed to create session in DB", err);
+    const message = { id: crypto.randomUUID(), role: 'user', content };
+    setMessages(prev => [...prev, message]);
+    try {
+      let id = activeSessionId;
+      if (!id) {
+        const session = await createSession(content.slice(0, 60), [], sourceResume || null);
+        if (generation !== epoch.current) return;
+        id = session._id;
+        setActiveSessionId(id);
+        setSessions(prev => [session, ...prev]);
       }
-    } else {
-      // Append user message to existing DB session
-      updateSession(currentSessionId, { messages: chatHistory }).catch(console.error);
-    }
-
-    const activeContext = {
-      resumeText: localStorage.getItem('lastParsedResume') || '',
-      jobDescription: '',
-      companyName: ''
-    };
-
-    abortControllerRef.current = streamCopilotChat(
-      { messages: chatHistory, ...activeContext },
-      // onChunk
-      (chunk) => {
-        setStreamingContent(prev => prev + chunk);
-      },
-      // onDone
-      () => {
-        setIsStreaming(false);
-      },
-      // onError
-      (errorMsg) => {
-        setIsStreaming(false);
-        setMessages(prev => {
-          const newHistory = [...prev, { role: 'assistant', content: `**Error:** ${errorMsg}`, id: Date.now().toString() }];
-          if (currentSessionId) updateSession(currentSessionId, { messages: newHistory }).catch(console.error);
-          return newHistory;
-        });
-        setStreamingContent('');
-      }
-    );
-  };
-
-  // Effect to flush streamingContent into messages when streaming finishes successfully
-  useEffect(() => {
-    if (!isStreaming && streamingContent) {
-      const finalMsg = { role: 'assistant', content: streamingContent, id: Date.now().toString() };
-      setMessages(prev => {
-        const newHistory = [...prev, finalMsg];
-        if (activeSessionId) {
-          updateSession(activeSessionId, { messages: newHistory }).catch(console.error);
-        }
-        return newHistory;
-      });
-      setStreamingContent('');
-    }
-  }, [isStreaming, streamingContent, activeSessionId]);
-
-  const handleRegenerate = (index) => {
-    if (index === 0) return;
-    const historyToResend = messages.slice(0, index);
-    setMessages(historyToResend);
-    const lastUserMsg = historyToResend[historyToResend.length - 1];
-    if (lastUserMsg?.role === 'user') {
-      handleSend(lastUserMsg.content, historyToResend);
+      const finish = async error => {
+        if (generation !== epoch.current) return;
+        if (error) toast.error(error);
+        await handleSelectSession({ _id: id });
+      };
+      abortControllerRef.current = streamCopilotChat({ messages: [message], sessionId: id },
+        text => { if (generation === epoch.current) setStreamingContent(prev => prev + text); },
+        () => finish(), finish);
+    } catch {
+      if (generation !== epoch.current) return;
+      busy.current = false; setIsStreaming(false);
+      toast.error('Could not start conversation. Please retry.');
     }
   };
-
-  const handleAction = (cmd) => {
-    handleSend(cmd);
+  const handleRegenerate = index => {
+    const question = messages[index - 1];
+    if (question?.role === 'user') handleSend(question.content);
   };
-
+  const handleAction = handleSend;
   const handleNewChat = () => {
-    if (isStreaming) handleStop();
-    setMessages([]);
-    setStreamingContent('');
-    setActiveSessionId(null);
-  };
-
-  const handleSelectSession = (session) => {
-    if (isStreaming) handleStop();
-    setActiveSessionId(session._id);
-    setMessages(session.messages || []);
-    setStreamingContent('');
+    epoch.current++; abortControllerRef.current?.abort(); busy.current = false;
+    setActiveSessionId(null); setLoadingDetail(false); setMessages([]); setStreamingContent('');
+    setIsStreaming(false); setSourceResume('');
   };
 
   const handleDeleteSession = async (id) => {
@@ -201,6 +139,12 @@ export default function CopilotPage() {
       >
         <div className="flex-1 flex flex-col h-full bg-[#0A0B0F] relative">
           <div className="absolute top-0 left-0 right-0 h-24 bg-gradient-to-b from-[#111318] to-transparent pointer-events-none z-10" />
+          <label className="relative z-10 p-2 text-sm text-text-primary">Résumé context
+            <select value={sourceResume} disabled={!!activeSessionId || isStreaming || loadingDetail} onChange={e => setSourceResume(e.target.value)}>
+              <option value="">Generic career guidance</option>
+              {resumes.map(r => <option key={r._id} value={r._id}>{r.originalName}</option>)}
+            </select>
+          </label>
           <MessageList
             messages={messages}
             isStreaming={isStreaming}
@@ -214,7 +158,7 @@ export default function CopilotPage() {
                 onSend={handleSend}
                 onStop={handleStop}
                 isStreaming={isStreaming}
-                disabled={false}
+                disabled={loadingDetail}
               />
             </div>
           </div>

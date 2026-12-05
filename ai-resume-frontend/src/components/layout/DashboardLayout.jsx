@@ -15,7 +15,7 @@ const DashboardLayout = ({ children, title = 'Dashboard', fullScreen = false }) 
   return (
     <div className="flex h-screen w-full bg-[#07080B] text-white font-body overflow-hidden">
       {/* Global Background Accents */}
-      <div className="fixed inset-0 z-0 pointer-events-none">
+      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
         <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-accent-violet/5 rounded-full blur-[140px]" />
         <div className="absolute bottom-[-10%] left-[-10%] w-[500px] h-[500px] bg-accent-teal/5 rounded-full blur-[140px]" />
       </div>

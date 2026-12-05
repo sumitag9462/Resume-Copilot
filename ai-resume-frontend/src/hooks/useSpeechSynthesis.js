@@ -90,7 +90,7 @@ const useSpeechSynthesis = ({ rate = 1.0, pitch = 1.0, onEnd } = {}) => {
         synth.removeEventListener('voiceschanged', loadVoices)
       } catch (e) { /* ignore */ }
     }
-  }, [synth])  
+  }, [synth, selectedVoice])  
 
 
   const speak = useCallback((text, options = {}) => {

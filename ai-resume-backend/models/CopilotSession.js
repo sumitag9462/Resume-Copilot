@@ -6,9 +6,9 @@ const messageSchema = new mongoose.Schema({
     enum: ['user', 'assistant'],
     required: true
   },
+  status: { type: String, enum: ['pending', 'complete', 'failed', 'interrupted'], default: 'complete' },
   content: {
-    type: String,
-    required: true
+    type: String, default: ''
   },
   id: {
     type: String,

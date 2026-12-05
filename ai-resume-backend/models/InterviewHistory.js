@@ -32,6 +32,8 @@ const questionSchema = new mongoose.Schema({
 });
 
 const interviewHistorySchema = new mongoose.Schema({
+  difficulty: { type: String, default: 'Mixed' },
+  category: { type: String, default: 'Mixed' },
   sourceResume: { type: mongoose.Schema.Types.ObjectId, ref: 'Resume', index: true, default: null },
   userId: {
     type: mongoose.Schema.Types.ObjectId,

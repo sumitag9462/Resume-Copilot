@@ -1,9 +1,10 @@
+import { readChatStream } from './readChatStream';
 // src/api/copilotApi.js
 // Streams AI response from the copilot endpoint using fetch + ReadableStream
 
 const getToken = () => localStorage.getItem('token');
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 /**
  * Streams a copilot chat response.
@@ -34,37 +35,11 @@ export const streamCopilotChat = (payload, onChunk, onDone, onError) => {
         return;
       }
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-
-      const pump = async () => {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const raw = decoder.decode(value, { stream: true });
-          const lines = raw.split('\n').filter((l) => l.startsWith('data: '));
-
-          for (const line of lines) {
-            try {
-              const json = JSON.parse(line.slice(6));
-              if (json.error) { onError(json.error); return; }
-              if (json.done) { onDone(); return; }
-              if (json.text) onChunk(json.text);
-            } catch {
-              // Ignore malformed chunks
-            }
-          }
-        }
-        onDone();
-      };
-
-      pump().catch((err) => {
-        if (err.name !== 'AbortError') onError('Connection lost. Please retry.');
-      });
+      await readChatStream(res.body, onChunk);
+      onDone();
     })
     .catch((err) => {
-      if (err.name !== 'AbortError') onError('Failed to connect to AI. Check your connection.');
+      if (err.name !== 'AbortError') onError(err.message || 'Connection interrupted.');
     });
 
   return controller;
@@ -111,7 +86,7 @@ export const getSession = async (id) => {
   return res.json();
 };
 
-export const createSession = async (title, messages = []) => {
+export const createSession = async (title, messages = [], sourceResume = null) => {
   const token = getToken();
   const res = await fetch(`${API_BASE}/copilot/sessions`, {
     method: 'POST',
@@ -119,7 +94,7 @@ export const createSession = async (title, messages = []) => {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {})
     },
-    body: JSON.stringify({ title, messages })
+    body: JSON.stringify({ title, messages, sourceResume })
   });
   if (!res.ok) throw new Error('Failed to create session');
   return res.json();

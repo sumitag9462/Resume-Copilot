@@ -71,7 +71,7 @@ const ResumeUploadZone = ({ onUpload, uploading = false }) => {
           onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
           onDragLeave={() => setDragOver(false)}
           onDrop={onDrop}
-          onClick={() => inputRef.current?.click()}
+
           className={`
             bg-bg-elevated rounded-2xl border transition-all duration-300 p-6 text-center cursor-pointer group
             ${dragOver
@@ -103,7 +103,7 @@ const ResumeUploadZone = ({ onUpload, uploading = false }) => {
                 {dragOver ? 'Drop it here!' : 'Drag & drop your resume'}
               </p>
               <p className="text-text-muted text-sm mt-1">
-                or <span className="text-accent-violet hover:text-accent-violet-light underline font-medium">click to browse</span>
+                or <button type="button" className="text-accent-violet underline" onClick={() => inputRef.current?.click()}>Browse files</button>
               </p>
             </div>
             <div className="flex items-center gap-3">

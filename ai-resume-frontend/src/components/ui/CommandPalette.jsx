@@ -44,11 +44,11 @@ export default function CommandPalette() {
     setSelectedIndex(0);
   }, [query]);
 
-  const handleSelect = (path) => {
+  const handleSelect = React.useCallback((path) => {
     setIsOpen(false);
     setQuery('');
     navigate(path);
-  };
+  }, [navigate]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,7 +70,7 @@ export default function CommandPalette() {
 
     window.addEventListener('keydown', handleNavigation);
     return () => window.removeEventListener('keydown', handleNavigation);
-  }, [isOpen, filteredCommands, selectedIndex]);
+  }, [isOpen, filteredCommands, selectedIndex, handleSelect]);
 
   return (
     <AnimatePresence>

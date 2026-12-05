@@ -10,7 +10,7 @@ const Analysis = require('../models/Analysis');
 async function finishDeletion(resume) {
   const { _id, user: userId } = resume;
   const id = String(_id);
-  const root = path.resolve(__dirname, '../uploads/resumes');
+  const root = require('../config/uploadDirectory');
   const file = path.resolve(resume.filePath);
   if (path.dirname(file) !== root) throw new Error('Invalid upload storage location');
   await fs.rm(file, { force: true });

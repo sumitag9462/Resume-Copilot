@@ -181,7 +181,7 @@ const getResumeFile = async (req, res, next) => {
 
     // Path traversal containment check
     const resolvedPath = path.resolve(resume.filePath);
-    const uploadsDir = path.resolve(__dirname, '../uploads/resumes');
+    const uploadsDir = require('../config/uploadDirectory');
 
     if (path.dirname(resolvedPath) !== uploadsDir) {
       return res.status(403).json({

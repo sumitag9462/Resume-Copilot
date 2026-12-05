@@ -3,7 +3,7 @@ const { getGenAIInstance } = require("./KeyManager");
 /**
  * Fast, lightweight AI validation to block garbage inputs, jokes, or profanity.
  */
-const validateInputs = async (inputs) => {
+const validateInputs = async (inputs, signal) => {
   // If no specific text inputs to validate, just pass it through
   if (!inputs || Object.keys(inputs).length === 0) {
     return { isValid: true, reason: "" };
@@ -44,7 +44,7 @@ Return ONLY a valid JSON object matching this schema:
   "reason": "String explaining why it was rejected, or empty if valid."
 }`;
 
-    const result = await model.generateContent(prompt);
+    const result = await model.generateContent(prompt, { signal, timeout: 8000 });
     const responseText = result.response.text();
     
     const { extractAndCleanJSON } = require('./aiHelper');

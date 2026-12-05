@@ -13,7 +13,7 @@ const fs     = require('fs');
 const crypto = require('crypto');
 
 // Absolute path to upload directory
-const uploadDir = path.resolve(__dirname, '../uploads/resumes');
+const uploadDir = require('../config/uploadDirectory');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }

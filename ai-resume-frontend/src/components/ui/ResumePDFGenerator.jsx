@@ -1,6 +1,6 @@
 import React, { useRef, useImperativeHandle, forwardRef } from 'react';
 import ReactMarkdown from 'react-markdown';
-import html2pdf from 'html2pdf.js';
+
 import toast from 'react-hot-toast';
 
 const ResumePDFGenerator = forwardRef(({ markdownContent }, ref) => {
@@ -35,7 +35,7 @@ const ResumePDFGenerator = forwardRef(({ markdownContent }, ref) => {
       container.appendChild(clone);
       document.body.appendChild(container);
       
-      html2pdf().set(opt).from(container).save().then(() => {
+      import('html2pdf.js').then(({ default: html2pdf }) => html2pdf().set(opt).from(container).save()).then(() => {
         document.body.removeChild(container);
         toast.dismiss(loadingToast);
         toast.success("PDF Downloaded!");

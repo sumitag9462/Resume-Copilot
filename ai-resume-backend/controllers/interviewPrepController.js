@@ -7,7 +7,10 @@ const Resume = require("../models/Resume");
 // @access  Private
 const generateQuestions = async (req, res) => {
   try {
-    const { resume, resumeId, role, jobDescription } = req.body;
+    const { resume, resumeId, jobDescription, difficulty = 'Mixed', category = 'Mixed' } = req.body;
+    if ((jobDescription !== undefined && typeof jobDescription !== 'string') || !['Mixed','Easy','Medium','Hard'].includes(difficulty) || !['Mixed','Technical','Behavioral','Project'].includes(category))
+      return res.status(400).json({ message: 'Invalid interview options.' });
+    const role = req.body.role || (jobDescription?.trim() ? 'Job description practice' : '');
 
     let resumeText = resume;
 
@@ -32,10 +35,11 @@ const generateQuestions = async (req, res) => {
     }
 
     // Call AI Generation Service
-    const aiResponse = await generateInterviewQuestions(resumeText, role, jobDescription);
+    const aiResponse = await generateInterviewQuestions(resumeText, role, jobDescription, { difficulty, category });
 
     // Save to Database
     const history = await InterviewHistory.create({
+      difficulty, category,
       sourceResume: resumeId || null,
       userId: req.user._id,
       resume: resumeText,
@@ -85,7 +89,7 @@ const regenerateQuestions = async (req, res) => {
     }
 
     // Call AI Generation Service with original details
-    const aiResponse = await generateInterviewQuestions(history.resume, history.role, history.jobDescription);
+    const aiResponse = await generateInterviewQuestions(history.resume, history.role, history.jobDescription, history);
 
     // Update existing record
     history.questions = aiResponse.questions || [];

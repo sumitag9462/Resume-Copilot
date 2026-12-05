@@ -76,8 +76,7 @@ const errorHandler = (err, req, res, next) => {
 
   // A16: Log safely without blocking sync I/O and without leaking sensitive PII
   if (process.env.NODE_ENV !== 'test') {
-    const safeMsg = redactSensitiveData(message);
-    console.error(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl} - Status: ${statusCode} - ${safeMsg}`);
+    console.error(JSON.stringify({ requestId: req.requestId, method: req.method, status: statusCode, event: 'request_failed' }));
   }
 
   // Send consistent error response

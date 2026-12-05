@@ -84,18 +84,19 @@ const sendOtpEmail = async (email, otp, subject, title) => {
             );
             return true;
         } catch (mailError) {
-            console.error('Brevo API error, falling back to nodemailer:', mailError.response?.data || mailError.message);
+            console.error('Brevo API error, falling back to nodemailer:', mailError.code || 'delivery failed');
         }
     }
     
     // Fallback to Nodemailer if Brevo is not configured or failed
-    if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+    const localMail = process.env.NODE_ENV === 'development' && ['127.0.0.1','localhost','::1'].includes(process.env.EMAIL_HOST);
+    if (localMail || (process.env.EMAIL_USER && process.env.EMAIL_PASS)) {
         try {
             const transporter = nodemailer.createTransport({
                 host: process.env.EMAIL_HOST || 'smtp.gmail.com',
                 port: process.env.EMAIL_PORT || 465,
                 secure: process.env.EMAIL_SECURE === 'true',
-                auth: {
+                auth: localMail ? undefined : {
                     user: process.env.EMAIL_USER,
                     pass: process.env.EMAIL_PASS
                 },
@@ -105,7 +106,7 @@ const sendOtpEmail = async (email, otp, subject, title) => {
             });
 
             await transporter.sendMail({
-                from: `"Resume Copilot" <${process.env.EMAIL_USER}>`,
+                from: process.env.EMAIL_FROM || process.env.EMAIL_USER || "qa@example.invalid",
                 to: email,
                 subject,
                 html: `<div style="font-family:sans-serif;text-align:center;padding:20px">
@@ -193,7 +194,7 @@ const registerUser = async (req, res) => {
         });
 
         const emailSent = await sendOtpEmail(email, otp, 'Your Verification Code', 'Verification Code');
-        if (!emailSent && process.env.NODE_ENV === 'production') {
+        if (!emailSent) {
             return res.status(502).json({
                 success: false,
                 message: 'Account created, but verification email could not be delivered. Please request a new code.'
@@ -273,7 +274,7 @@ const requestEmailOtp = async (req, res) => {
         });
 
         const emailSent = await sendOtpEmail(email, otp, 'Your Verification Code', 'Verification Code');
-        if (!emailSent && process.env.NODE_ENV === 'production') {
+        if (!emailSent) {
             return res.status(502).json({ success: false, message: 'Failed to send verification code. Please check your email or try again.' });
         }
 
@@ -451,7 +452,7 @@ const requestPasswordResetOtp = async (req, res) => {
         });
 
         const emailSent = await sendOtpEmail(email, otp, 'Your Password Reset Code', 'Password Reset');
-        if (!emailSent && process.env.NODE_ENV === 'production') {
+        if (!emailSent) {
             return res.status(502).json({ success: false, message: 'Failed to send password reset code. Please try again later.' });
         }
 
@@ -641,7 +642,7 @@ const logoutUser = async (req, res) => {
 
 const getProfile = async (req, res) => {
     try {
-        const user = await User.findById(req.user._id).select('-password');
+        const user = await User.findById(req.user._id).select('-password -resetPasswordJti -resetPasswordExpires -tokenVersion -googleId');
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }

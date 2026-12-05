@@ -121,6 +121,7 @@ const runATSAnalysis = async (req, res, next) => {
       strengths:       aiResult.strengths       || [],
       weaknesses:      aiResult.weaknesses      || [],
     });
+    await require('../services/resumeRetention').checkSources(analysis, [resume._id], req.user._id);
 
     res.status(201).json({
       success:  true,
@@ -198,6 +199,7 @@ const matchWithJob = async (req, res, next) => {
       verdict:         aiResult.verdict,
       summary:         aiResult.summary,
     });
+    await require('../services/resumeRetention').checkSources(analysis, [resume._id], req.user._id);
 
     res.status(201).json({
       success:  true,
@@ -286,6 +288,7 @@ const createCoverLetter = async (req, res, next) => {
       wordCount:          aiResult.wordCount,
       keyHighlights:      aiResult.keyHighlights || [],
     });
+    await require('../services/resumeRetention').checkSources(analysis, [resume._id], req.user._id);
 
     res.status(201).json({
       success:  true,
@@ -376,26 +379,16 @@ const getDashboardStats = async (req, res, next) => {
   try {
     const userId = req.user._id;
 
-    const totalResumes = await Resume.countDocuments({ user: userId });
+    const totalResumes = await Resume.countDocuments({ user: userId, deletionPending: { $ne: true } });
 
     // Find highest ATS score from ArenaHistory AND legacy Analysis records (A30)
-    const atsRuns = await ArenaHistory.find({ userId, feature: 'ats_analysis' });
-    let maxScore = 0;
-    atsRuns.forEach(run => {
-      run.results.forEach(result => {
-        if (result.scores && result.scores.ats > maxScore) {
-          maxScore = result.scores.ats;
-        }
-      });
-    });
-
-    const legacyAtsRuns = await Analysis.find({ user: userId, type: 'ats_analysis' });
-    legacyAtsRuns.forEach(run => {
-      const score = run.atsScore || run.overallScore || 0;
-      if (score > maxScore) {
-        maxScore = score;
-      }
-    });
+    const [arenaMax, legacyMax] = await Promise.all([
+      ArenaHistory.aggregate([{ $match: { userId, feature: 'ats_analysis' } }, { $unwind: '$results' },
+        { $group: { _id: null, best: { $max: '$results.scores.ats' } } }]),
+      Analysis.aggregate([{ $match: { user: userId, type: 'ats_analysis' } },
+        { $group: { _id: null, best: { $max: { $ifNull: ['$atsScore', '$overallScore'] } } } }])
+    ]);
+    const maxScore = Math.max(arenaMax[0]?.best || 0, legacyMax[0]?.best || 0);
 
     // Calculate a dynamic Profile Strength based on max ATS score + resume count
     const profileStrength = totalResumes > 0 
@@ -462,16 +455,14 @@ const getDashboardStats = async (req, res, next) => {
     // Score Trend Graph: Fetch the newest 5 scores and reverse for chronological display (A30)
     const recentScoresRaw = await ArenaHistory.find({ userId, feature: 'ats_analysis' })
       .sort({ createdAt: -1 })
-      .limit(5);
+      .select('results.scores.ats results.model winner createdAt').limit(5).lean();
 
     let chronologicalScores = recentScoresRaw.reverse();
 
     // Fallback to legacy Analysis records if ArenaHistory has fewer records
-    if (chronologicalScores.length === 0 && legacyAtsRuns.length > 0) {
-      const legacyRecent = legacyAtsRuns
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-        .slice(0, 5)
-        .reverse();
+    if (!chronologicalScores.length) {
+      const legacyRecent = (await Analysis.find({ user: userId, type: 'ats_analysis' })
+        .select('atsScore overallScore').sort({ createdAt: -1 }).limit(5).lean()).reverse();
       chronologicalScores = legacyRecent.map(r => ({
         results: [{ scores: { ats: r.atsScore || r.overallScore || 0 } }]
       }));

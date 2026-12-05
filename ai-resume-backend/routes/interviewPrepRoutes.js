@@ -6,7 +6,7 @@ const {
   getHistory,
   deleteHistory
 } = require("../controllers/interviewPrepController");
-const { protect } = require("../middleware/authMiddleware");
+const { protect, requireVerified } = require("../middleware/authMiddleware");
 const rateLimit = require("express-rate-limit");
 
 // Rate limiters for heavier generation operations
@@ -17,9 +17,9 @@ const generationLimiter = rateLimit({
 });
 
 // Mount endpoints with protection middleware
-router.post("/generate", protect, generationLimiter, generateQuestions);
-router.post("/regenerate", protect, generationLimiter, regenerateQuestions);
-router.get("/history", protect, getHistory);
-router.delete("/history/:id", protect, deleteHistory);
+router.post("/generate", protect, requireVerified, generationLimiter, generateQuestions);
+router.post("/regenerate", protect, requireVerified, generationLimiter, regenerateQuestions);
+router.get("/history", protect, requireVerified, getHistory);
+router.delete("/history/:id", protect, requireVerified, deleteHistory);
 
 module.exports = router;

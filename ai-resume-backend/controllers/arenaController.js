@@ -11,7 +11,8 @@ const { validateInputs } = require("../services/ValidationEngine");
 const { isSafeString, safeTrim } = require("../utils/validationHelper");
 
 // Active in-flight execution promises for request coalescing / deduplication (A20)
-const inFlightRuns = new Map();
+const ActiveRuns = require('../services/activeRuns');
+const inFlightRuns = new ActiveRuns();
 
 /**
  * Deterministic cache key generator (A27)
@@ -24,12 +25,11 @@ const computeCacheKey = (feature, inputs, model = "auto", compareMode = false) =
       normalizedInputs[k] = inputs[k];
     }
   }
-  if (inputs.resumeText) {
-    normalizedInputs.resumeTextHash = crypto.createHash('sha256').update(inputs.resumeText).digest('hex').substring(0, 16);
+  for (const key of ['resumeText', 'resumeTextA', 'resumeTextB']) {
+    if (typeof inputs[key] === 'string') normalizedInputs[key + 'Hash'] = crypto.createHash('sha256').update(inputs[key]).digest('hex');
   }
-
   const payload = JSON.stringify({
-    schemaVersion: "v2",
+    promptVersion: 3, schemaVersion: 3, modelConfig: require('../config/models').MODELS,
     feature,
     model,
     compareMode: Boolean(compareMode),
@@ -73,6 +73,10 @@ const runArena = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "Parameter 'inputs' must be an object." });
     }
 
+    if (typeof compareMode !== 'boolean' || typeof forceRefresh !== 'boolean' ||
+        (model !== 'auto' && !Object.hasOwn(require('../config/models').MODELS, model))) {
+      return res.status(400).json({ message: 'Invalid generation settings.' });
+    }
     // Clone inputs for execution so we don't mutate the version saved to DB
     const executionInputs = { ...inputs };
 
@@ -130,49 +134,17 @@ const runArena = async (req, res, next) => {
       }
     }
 
-    // ── AI INPUT VALIDATION (A21: Return 400 if input rejected, never false 200) ──
-    const validation = await validateInputs(executionInputs);
-    if (!validation.isValid) {
-      return res.status(400).json({ 
-        success: false, 
-        message: validation.reason || "Input validation failed. Please review your submission."
-      });
-    }
+    const inputError = require('../services/featureContracts').inputError(feature, executionInputs);
+    if (inputError) return res.status(400).json({ success: false, message: inputError });
 
     // ── IN-FLIGHT REQUEST COALESCING (A20: Atomic coalescing for simultaneous requests) ──
     const inFlightKey = `${req.user._id}:${cacheKey}`;
-    if (inFlightRuns.has(inFlightKey)) {
-      try {
-        const coalesced = await inFlightRuns.get(inFlightKey);
-        return res.status(200).json({
-          success: true,
-          fromCache: false,
-          coalesced: true,
-          partial: coalesced.isPartial,
-          arenaRun: coalesced.historyRecord
-        });
-      } catch (inFlightErr) {
-        if (inFlightErr.statusCode === 502) {
-          return res.status(502).json({
-            success: false,
-            message: inFlightErr.message,
-            arenaRun: {
-              feature,
-              selectedModel: model,
-              compareMode,
-              results: inFlightErr.results || [],
-              winner: null,
-              bestResults: {}
-            }
-          });
-        }
-        throw inFlightErr;
-      }
-    }
-
-    // ── EXECUTE MODELS WITH IN-FLIGHT REGISTRATION ──
-    const runPromise = (async () => {
-      const runResult = await executeArenaRun(feature, executionInputs, model, compareMode);
+    const { promise: runPromise, joined } = inFlightRuns.run(inFlightKey, async deadline => {
+      const validation = await validateInputs(executionInputs, deadline);
+      if (!validation.isValid) throw Object.assign(new Error(validation.reason || 'Invalid input'), { statusCode: 400 });
+      deadline.throwIfAborted();
+      const runResult = await executeArenaRun(feature, executionInputs, model, compareMode, deadline);
+      deadline.throwIfAborted();
       const hasSuccessfulResult = runResult.results.some(r => !r.error);
 
       if (!hasSuccessfulResult) {
@@ -199,16 +171,12 @@ const runArena = async (req, res, next) => {
         [inputs.resumeId, inputs.resumeIdA, inputs.resumeIdB], req.user._id);
       const isPartial = compareMode && runResult.results.some(r => r.error);
       return { historyRecord, isPartial };
-    })();
-
-    inFlightRuns.set(inFlightKey, runPromise);
-    const safetyTimer = setTimeout(() => {
-      inFlightRuns.delete(inFlightKey);
-    }, 60000);
+    });
 
     try {
       const { historyRecord, isPartial } = await runPromise;
-      return res.status(201).json({
+      return res.status(joined ? 200 : 201).json({
+        coalesced: joined,
         success: true,
         fromCache: false,
         partial: isPartial,
@@ -230,15 +198,13 @@ const runArena = async (req, res, next) => {
         });
       }
       throw runErr;
-    } finally {
-      clearTimeout(safetyTimer);
-      inFlightRuns.delete(inFlightKey);
     }
 
   } catch (error) {
     if (process.env.NODE_ENV !== 'test') {
       console.error("[Arena Controller] Run error:", error.message);
     }
+    if (error.statusCode === 400) return res.status(400).json({ success: false, message: error.message });
     next(error);
   }
 };
@@ -307,6 +273,7 @@ const deleteArenaHistory = async (req, res, next) => {
 };
 
 module.exports = {
+  computeCacheKey,
   runArena,
   getArenaHistory,
   deleteArenaHistory

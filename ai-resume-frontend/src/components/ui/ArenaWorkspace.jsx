@@ -88,7 +88,10 @@ const ArenaWorkspace = ({
   // Fallback to first model if winner is null
   const selectedResult = activeTab === "winner" ? winnerResult || results[0] : getResultForModel(activeTab);
 
+  const confirmDraft = () => !['resume_boost','resume_rebuilder','cover_letter'].includes(arenaRun.feature) ||
+    window.confirm('Have you checked every achievement, employer, credential and quantity against your own experience before exporting this draft?');
   const handleCopy = () => {
+    if (!confirmDraft()) return;
     if (!selectedResult || selectedResult.error) {
       toast.error("Nothing to copy");
       return;
@@ -112,6 +115,7 @@ const ArenaWorkspace = ({
   };
 
   const handleDownload = () => {
+    if (!confirmDraft()) return;
     if (!selectedResult || selectedResult.error) return;
     
     if (downloadHandler) {

@@ -51,7 +51,8 @@ export default function MessageList({ messages, isStreaming, streamingContent, o
   }
 
   // Build the display list: real messages + the currently streaming one
-  const displayMessages = [...messages];
+  const displayMessages = messages.map(message => message.status && message.status !== 'complete'
+    ? { ...message, content: (message.content || '') + ' [' + message.status + ']' } : message);
   if (isStreaming && streamingContent !== null) {
     displayMessages.push({ role: 'assistant', content: streamingContent, id: 'streaming' });
   }

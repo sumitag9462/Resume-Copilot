@@ -10,22 +10,22 @@ const {
   updateSession,
   deleteSession
 } = require('../controllers/copilotController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requireVerified } = require('../middleware/authMiddleware');
 
 // POST /api/copilot/chat   — streams Gemini response as SSE
-router.post('/chat', protect, streamChat);
+router.post('/chat', protect, requireVerified, streamChat);
 
 // POST /api/copilot/title  — generates a conversation title
-router.post('/title', protect, generateTitle);
+router.post('/title', protect, requireVerified, generateTitle);
 
 // CRUD for Chat History
 router.route('/sessions')
-  .get(protect, getSessions)
-  .post(protect, createSession);
+  .get(protect, requireVerified, getSessions)
+  .post(protect, requireVerified, createSession);
 
 router.route('/sessions/:id')
-  .get(protect, getSession)
-  .put(protect, updateSession)
-  .delete(protect, deleteSession);
+  .get(protect, requireVerified, getSession)
+  .put(protect, requireVerified, updateSession)
+  .delete(protect, requireVerified, deleteSession);
 
 module.exports = router;

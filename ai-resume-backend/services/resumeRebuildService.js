@@ -1,7 +1,7 @@
 const { generateContentWithFallback } = require("./aiHelper");
 const { extractAndCleanJSON } = require("./aiHelper");
 
-const MAX_REBUILD_INPUT_CHARS = 25000;
+
 
 /**
  * Rebuilds the user's resume using Gemini AI to enhance ATS compatibility,
@@ -17,12 +17,7 @@ const rebuildResumeService = async (resumeText, jobRole = "", jobDescription = "
     throw new Error("Resume content is too short or invalid.");
   }
 
-  const trimmedText = resumeText.trim();
-  const isTruncated = trimmedText.length > MAX_REBUILD_INPUT_CHARS;
-  const processedResumeText = isTruncated ? trimmedText.substring(0, MAX_REBUILD_INPUT_CHARS) : trimmedText;
-  const truncationNotice = isTruncated 
-    ? `Resume exceeds maximum limit of ${MAX_REBUILD_INPUT_CHARS} characters. Tail content beyond 25,000 characters was omitted; please verify tail sections.` 
-    : null;
+  const { text: processedResumeText, isTruncated, truncationNotice } = require('./rebuildInput').prepareRebuild(resumeText);
 
   const safeRole = typeof jobRole === 'string' ? jobRole.trim().slice(0, 100) : "Software Engineer";
   const safeJD = typeof jobDescription === 'string' ? jobDescription.trim().slice(0, 15000) : "Not provided";
@@ -90,7 +85,7 @@ Schema:
     parsed = JSON.parse(cleaned);
   } catch (err) {
     if (process.env.NODE_ENV !== 'test') {
-      console.error("Gemini raw output:", raw);
+
     }
     throw new Error("AI returned invalid JSON. Please try again.");
   }
@@ -110,10 +105,11 @@ Schema:
     parsed.isTruncated = false;
   }
 
+  parsed.improvedResume = require('./groundClaims').groundClaims(processedResumeText, parsed.improvedResume);
   return parsed;
 };
 
 module.exports = {
   rebuildResumeService,
-  MAX_REBUILD_INPUT_CHARS
+  MAX_REBUILD_INPUT_CHARS: require('./rebuildInput').MAX_REBUILD_INPUT_CHARS
 };

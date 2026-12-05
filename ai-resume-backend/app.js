@@ -7,7 +7,7 @@ const helmet  = require('helmet');
 const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 
-dotenv.config();
+if (process.env.NODE_ENV !== 'test') dotenv.config();
 
 const authRoutes            = require('./routes/authRoutes');
 const resumeRoutes          = require('./routes/resumeRoutes');
@@ -24,6 +24,16 @@ const copilotRoutes         = require('./routes/copilotRoutes');
 const errorHandler          = require('./middleware/errorHandler');
 
 const app = express();
+app.use((req, res, next) => {
+  req.requestId = require('node:crypto').randomUUID();
+  res.setHeader('X-Request-Id', req.requestId);
+  if (process.env.REQUEST_LOGS === 'true') {
+    const started = Date.now();
+    res.on('finish', () => console.info(JSON.stringify({ requestId: req.requestId, method: req.method,
+      status: res.statusCode, durationMs: Date.now() - started })));
+  }
+  next();
+});
 
 // Trust proxy for rate limiter behind reverse proxies (Render)
 app.set('trust proxy', 1);

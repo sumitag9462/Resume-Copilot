@@ -91,7 +91,7 @@ export default function LandingHero() {
     }, 1000);
     
     return () => clearTimeout(initialDelay);
-  }, []);
+  }, [terminalLines.length]);
 
   useEffect(() => {
     gsap.fromTo(

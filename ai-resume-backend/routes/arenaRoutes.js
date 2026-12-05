@@ -5,7 +5,7 @@
 
 const express = require("express");
 const router = express.Router();
-const { protect } = require("../middleware/authMiddleware");
+const { protect, requireVerified } = require("../middleware/authMiddleware");
 const { runArena, getArenaHistory, deleteArenaHistory } = require("../controllers/arenaController");
 const rateLimit = require("express-rate-limit");
 
@@ -17,7 +17,7 @@ const arenaRateLimiter = rateLimit({
 });
 
 // All routes are private
-router.use(protect);
+router.use(protect, requireVerified);
 
 router.post("/run", arenaRateLimiter, runArena);
 router.get("/history", getArenaHistory);
