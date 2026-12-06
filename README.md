@@ -73,7 +73,7 @@ All automated checks use isolated `mongodb-memory-server` instances, synthetic f
 
 ```bash
 npm run lint                       # ESLint across ai-resume-frontend (0 errors, 0 warnings)
-npm test                           # Backend Jest (5 suites, 168 tests) + Frontend stream tests (6 tests)
+npm test                           # Backend Jest (6 suites, 202 tests) + Frontend stream tests (9 tests)
 npm run build                      # Production Vite bundle into ai-resume-frontend/dist/
 node qa/browser.cjs                # Isolated Playwright E2E + concurrency + WCAG 2.1 AA axe-core scan
 node qa/benchmark.cjs              # Ephemeral dashboard stats throughput & p50/p95/p99 latency benchmark
@@ -88,14 +88,13 @@ node qa/benchmark.cjs              # Ephemeral dashboard stats throughput & p50/
 
 ---
 
-## Remediation & Engineering Documentation
+## Engineering & Acceptance Documentation
 
-See [`docs/remediation/`](docs/remediation/) for the complete engineering deliverables:
-- [`BASELINE_REPORT.md`](docs/remediation/BASELINE_REPORT.md) — Initial baseline state and E1–E15 checklist
-- [`ISSUE_RESOLUTION_REPORT.md`](docs/remediation/ISSUE_RESOLUTION_REPORT.md) — Detailed remediation traceability for E1–E15
-- [`TEST_REPORT.md`](docs/remediation/TEST_REPORT.md) — Automated unit, integration, E2E, concurrency, and accessibility results
-- [`SECURITY_REPORT.md`](docs/remediation/SECURITY_REPORT.md) — Security controls, threat checks, and dependency audit
-- [`PERFORMANCE_REPORT.md`](docs/remediation/PERFORMANCE_REPORT.md) — Bundle breakdown, database indexes, caching, and benchmark latencies
-- [`FEATURE_VERIFICATION_MATRIX.md`](docs/remediation/FEATURE_VERIFICATION_MATRIX.md) — Status of all 17 AI features and core workspace flows
-- [`FINAL_ENGINEERING_REPORT.md`](docs/remediation/FINAL_ENGINEERING_REPORT.md) — Architecture, runbooks (migration, rollback, backup, deployment, troubleshooting), and residual boundaries
-- [`RESUME_AND_INTERVIEW_EVIDENCE.md`](docs/remediation/RESUME_AND_INTERVIEW_EVIDENCE.md) — Grounded engineering outcomes derived from verified code and test runs
+- [`PROJECT_EXPLANATION.md`](PROJECT_EXPLANATION.md) — Architecture deep dive, API contracts, algorithms, and code walkthroughs
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System topology, schema map, and mounted frontend route graph (`67` active modules)
+- [`docs/FINAL_ACCEPTANCE_REPORT.md`](docs/FINAL_ACCEPTANCE_REPORT.md) — Independent principal acceptance audit verdict (`CONDITIONAL PASS`) & release gate
+- [`docs/PRODUCTION_READINESS_REPORT.md`](docs/PRODUCTION_READINESS_REPORT.md) — Isolated `NODE_ENV=production` simulation, SRE probes, and cost model
+- [`docs/QA_VERIFICATION_REPORT.md`](docs/QA_VERIFICATION_REPORT.md) — Adversarial QA test scenarios and mathematical scoring oracle checks
+- [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) — Current Jest, frontend stream, Playwright E2E, accessibility, and benchmark results
+- [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md) — OWASP threat controls, secret hygiene, and historical git upload forensics
+- [`docs/remediation/`](docs/remediation/) — Detailed E1–E15 remediation deliverables: [`BASELINE_REPORT.md`](docs/remediation/BASELINE_REPORT.md), [`ISSUE_RESOLUTION_REPORT.md`](docs/remediation/ISSUE_RESOLUTION_REPORT.md), [`FEATURE_VERIFICATION_MATRIX.md`](docs/remediation/FEATURE_VERIFICATION_MATRIX.md), [`PERFORMANCE_REPORT.md`](docs/remediation/PERFORMANCE_REPORT.md), [`FINAL_ENGINEERING_REPORT.md`](docs/remediation/FINAL_ENGINEERING_REPORT.md)

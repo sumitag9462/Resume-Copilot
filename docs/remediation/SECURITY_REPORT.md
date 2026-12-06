@@ -24,5 +24,6 @@
 ## Historical Git Artifact Disclosure (E10)
 
 - An uploaded PDF (`uploads/resumes/6a2e91632e07f851a8b627b4-1781436773421.pdf`) was committed in historical commit `84c4e61` and removed from HEAD in `bdb71be`.
+- Forensic binary comparison against `ai-resume-backend/tests/fixtures/sample.pdf` proved both files are `2,041` bytes with an identical compressed PDF page stream and identical extracted text (`798` chars — the synthetic `Jane Doe` / `jane.doe@example.com` fixture), differing only in PDF `/CreationDate` metadata and trailer `/ID` (zero real PII).
 - `.gitignore` excludes `/uploads/` and `/ai-resume-backend/uploads/`, and CI (`.github/workflows/qa.yml`) fails if any runtime file under `uploads/**` or `.env` is tracked (`git ls-files` confirms only `.env.example` templates are tracked).
 - **Important Notice**: Historical Git commits before `bdb71be` were **not rewritten** (`git filter-repo` / force-push was skipped intentionally per non-destructive repository rules). Before publishing or mirroring git history to untrusted remotes, operators should run `git filter-repo --invert-paths --path uploads --path ai-resume-backend/uploads` after explicit team sign-off and purge any local untracked dev artifacts if unused.

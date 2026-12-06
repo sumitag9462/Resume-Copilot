@@ -122,7 +122,7 @@ resume-analyzer/
         └── hooks/                 # Custom hooks (usePrefersReducedMotion, Web Speech recognition/synthesis helpers)
 ```
 
-> **Important Repository Hygiene Note for Interviews:** Never claim unmounted legacy files handle live traffic. Specifically, `ai-resume-backend/routes/resumeBoostRoutes.js`, `models/InterviewPrep.js`, `models/VoiceInterviewSession.js`, `ai-resume-backend/scratch/*`, root `test-*.js`, and frontend `pages/{BuilderPage,LoginPage,RegisterPage,VersionComparePage}.jsx` and `components/{builder,jobs,interview}/*` exist in the repo for compatibility/reference, while active runtime paths go through `app.js` and `App.jsx` (`/version-compare` immediately redirects to `/resume-comparison`).
+> **Important Repository Hygiene Note for Interviews:** Never claim unmounted legacy files handle live traffic. Specifically, `ai-resume-backend/routes/resumeBoostRoutes.js`, `models/InterviewPrep.js`, `models/VoiceInterviewSession.js`, `ai-resume-backend/scratch/*`, `ai-resume-backend/test-*.js`, and frontend `pages/{BuilderPage,LoginPage,RegisterPage,VersionComparePage}.jsx` and `components/{builder,jobs,interview}/*` exist in the repo for compatibility/reference, while active runtime paths go through `app.js` and `App.jsx` (`/version-compare` immediately redirects to `/resume-comparison`).
 
 ---
 
@@ -181,12 +181,12 @@ resume-analyzer/
 
 ## 5. Important Functions and Their Implementations
 
-### 1. `arenaController.computeCacheKey(feature, inputs, model, compareMode)` ([arenaController.js:34-66](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/arenaController.js#L34-L66))
+### 1. `arenaController.computeCacheKey(feature, inputs, model, compareMode)` ([arenaController.js:34-66](ai-resume-backend/controllers/arenaController.js#L34-L66))
 - **Why written this way:** Standard `JSON.stringify(obj)` is key-order sensitive (`{a:1, b:2} !== {b:2, a:1}`), which causes false cache misses when React forms serialize properties differently. Furthermore, storing huge resume strings inside keys wastes RAM and leaks PII into key strings.
 - **How it works:** Deep-sorts object keys recursively (`canonicalize`), hashes `resumeText`/`resumeTextA`/`resumeTextB` individually with SHA-256, resolves `model === 'auto'` using `FEATURES[feature].autoModel`, computes a SHA-256 hash of `buildPrompt(inputs)` (so editing prompts invalidates stale cached runs automatically), embeds `promptVersion`, `schemaVersion`, `MODELS`, and hashes everything into one 64-char hex digest.
 - **Alternative / Change Impact:** If you omitted `promptHash` or `modelConfig`, editing a Gemini prompt in `features.js` would keep serving stale 24-hour cached ArenaHistory rows for old prompts!
 
-### 2. `ActiveRuns.prototype.run(key, execute)` ([activeRuns.js:9-33](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/activeRuns.js#L9-L33))
+### 2. `ActiveRuns.prototype.run(key, execute)` ([activeRuns.js:9-33](ai-resume-backend/services/activeRuns.js#L9-L33))
 - **Why written this way:** Double-clicks or identical simultaneous tabs firing expensive Gemini runs would waste API quota, duplicate DB rows, and leave hung sockets.
 - **How it works:**
   1. Returns `{ promise: existing, joined: true }` immediately if `this.entries.has(key)`.
@@ -196,7 +196,7 @@ resume-analyzer/
   5. Uses `Promise.race([work, expiry]).finally(...)` with strict reference equality `if (this.entries.get(key) === promise) this.entries.delete(key)` so a late-settling timed-out run **never** deletes a newer retry stored under the same key!
 - **Impact if changed:** Removing the `=== promise` check creates an eviction race where Run #1 finishing late deletes Run #2's active entry, breaking coalescing for Run #3.
 
-### 3. `ComparisonEngine.runModelQuery` ([ComparisonEngine.js:31-187](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/ComparisonEngine.js#L31-L187))
+### 3. `ComparisonEngine.runModelQuery` ([ComparisonEngine.js:31-187](ai-resume-backend/services/ComparisonEngine.js#L31-L187))
 - **Why written this way:** LLM calls fail transiently (`429`/`503`), suffer deprecated model names (`404`), stall indefinitely without aborts, and occasionally wrap valid JSON in Markdown prose or emit hallucinated structures.
 - **How it works:**
   - Configures `temperature: 0.1` and `maxOutputTokens: 8192` inside `getGenerativeModel(...)` (preventing low output truncation).
@@ -205,14 +205,14 @@ resume-analyzer/
     - On other transient errors, waits with `sleepWithSignal(delayMs, signal)` (`2000ms` -> `4000ms`) so an aborted `ActiveRuns` deadline immediately cancels pending retry waits.
   - Parses JSON via `aiHelper.extractAndCleanJSON`, validates semantics via `OutputValidator.validateFeatureOutput`, records real `usageMetadata`, and returns uniform `{ output, error, executionTime, tokenUsage }` objects so `Promise.all` partial failures don't crash comparison mode.
 
-### 4. `aiHelper.extractAndCleanJSON(rawText)` ([aiHelper.js:85-198](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/aiHelper.js#L85-L198))
+### 4. `aiHelper.extractAndCleanJSON(rawText)` ([aiHelper.js:85-198](ai-resume-backend/services/aiHelper.js#L85-L198))
 - **Why written this way:** Previously, a greedy regex `/\{[\s\S]*\}|\[[\s\S]*\]/` broke whenever Gemini prefixed prose containing `[optional]` or `{role}`, spanning across unrelated prose braces.
 - **How it works:**
   1. First searches ```` ```(?:json)? ... ``` ```` fenced code blocks via `extractBestJsonCandidate`.
   2. Otherwise scans raw text for balanced top-level `{...}` / `[...]` spans (`findBalancedJsonEnd`, tracking `inString` and backslash escapes), escapes literal `\n`/`\r`/`\t` inside strings (`escapeStringControlChars`), tests `JSON.parse`, and prefers plain objects or longer valid payloads over tiny inline notes like `[1]`.
   3. On unparseable slice (e.g., stray `{` or `"` inside leading prose before the real JSON), does *not* fast-forward `i`, letting the loop find the real JSON payload right after.
 
-### 5. `copilotController.streamChat` ([copilotController.js:170-413](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/copilotController.js#L170-L413))
+### 5. `copilotController.streamChat` ([copilotController.js:170-413](ai-resume-backend/controllers/copilotController.js#L170-L413))
 - **Why written this way:** Concurrent clicks or disconnects mid-stream previously risked duplicate user messages, overwritten chat arrays, corrupted alternating Gemini history, or throwing "Cannot set headers after they are sent."
 - **How it works:**
   1. Validates `messages` (1..50, <=4000 chars) and existing session (<200 persisted turns, owned by `req.user._id`).
@@ -221,11 +221,11 @@ resume-analyzer/
   4. Normalizes prior `complete` messages into strictly alternating `user`/`model` pairs ending on `model` (so failed/empty turns never break Gemini's `startChat({ history })` constraint).
   5. Writes SSE headers (`text/event-stream`), wires `res.on('close', ...)` -> `upstream.abort()` only when `!res.writableFinished`, streams chunks, and **refuses silent retries if `chunksSent > 0`** (prevents duplicate paragraphs mid-stream).
 
-### 6. `groundClaims.groundClaims(source, draft)` ([groundClaims.js:25-70](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/groundClaims.js#L25-L70))
+### 6. `groundClaims.groundClaims(source, draft)` ([groundClaims.js:25-70](ai-resume-backend/services/groundClaims.js#L25-L70))
 - **Why written this way:** LLMs routinely "enhance" weak bullets by fabricating metrics (`"saved $2M"`, `"boosted conversion by 40%"`) that aren't in the candidate's résumé.
 - **How it works:** Extracts numeric claims + currencies + scales (`K`/`M`/`B`/`million`) + units (`%`, `x`, `users`, `months`, `ms`, etc.) from both `source` and `draft`, while negative lookbehinds (`(?<![A-Za-z0-9/_.]|[A-Za-z]-)`) avoid flagging tech names (`OAuth2`, `EC2`, `S3`, `HTTP/2`, `UTF-8`, `GPT-4`, `SHA-256`). Range propagation splits spans like `"5–8%"` or `"$100K–$150K"` so endpoints inherit units/scales (`5%`, `8%`, `$100K`, `$150K`). Any numeric claim in `draft` absent from the normalized `Set` becomes `[X%]`, `[$ metrics]`, or `[confirm quantity]`.
 
-### 7. Frontend `readChatStream(body, onText)` ([readChatStream.js:1-31](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-frontend/src/api/readChatStream.js#L1-L31))
+### 7. Frontend `readChatStream(body, onText)` ([readChatStream.js:1-31](ai-resume-frontend/src/api/readChatStream.js#L1-L31))
 - **Why written this way:** TCP/Fetch frames can slice multi-byte UTF-8 characters (`é` in `"résumé"`) or JSON lines mid-character/mid-event. Calling `.decode()` without `{ stream: true }` produces replacement `` characters!
 - **How it works:** Maintains `pending` buffer with `new TextDecoder().decode(value, { stream: true })`, extracts complete `\r?\n\r?\n` SSE blocks, parses `data:` lines, calls `onText(event.text)` *before* checking `event.done === true` (so combined `{ text: "world", done: true }` frames never drop final words!), throws if stream ends cleanly without `event.done === true` (`Connection ended before the reply was complete`), and always cancels/releases the reader lock in `finally`.
 
@@ -247,13 +247,13 @@ resume-analyzer/
 
 ## 7. API Endpoints and Contracts
 
-*(All active mounted routes from [app.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/app.js#L84-L124) and `routes/*.js`; `(JWT + Verified)` means both `protect` and `requireVerified` run.)*
+*(All active mounted routes from [app.js](ai-resume-backend/app.js#L84-L124) and `routes/*.js`; `(JWT + Verified)` means both `protect` and `requireVerified` run.)*
 
 | Endpoint Group | Method & Path | Auth | Request Contract | Response / Key Status Codes | Rate Limit |
 | --- | --- | --- | --- | --- | --- |
 | **Probes** | `GET /` | Public | — | `200 { message }` | Global 100/15m |
-| | `GET /api/health` | Public | — | `200 { status, uptime, timestamp, services: { database, ai } }` | `/api/` 100/15m |
-| | `GET /api/readiness` | Public | — | `200 { ready: true }` or `503 { ready: false }` if Mongoose `readyState !== 1` | `/api/` |
+| | `GET /api/health` | Public | — | `200 { status, uptime, timestamp, services: { database, ai } }` | Exempt (`apiLimiter.skip`) |
+| | `GET /api/readiness` | Public | — | `200 { ready: true }` or `503 { ready: false }` if Mongoose `readyState !== 1` | Exempt (`apiLimiter.skip`) |
 | **Uploads Block** | `ALL /uploads/*` | Public | — | Always `403 Direct access to uploaded files is forbidden` | — |
 | **Auth** | `POST /api/auth/register` | Public | `{ name, email, password (8–128), mobile?, place?, ... }` | `201 { requiresVerification: true, token, user }` (or fallback OTP request if email-only), `400` dup/`11000`, `502` mail fail (prod) | `/api/` |
 | | `POST /api/auth/request-email-otp` | Public | `{ email }` | `200`, `400`, `429` (<60s cooldown or >=5 active/15m), `502` mail fail | `otpLimiter` 15/15m |
@@ -325,7 +325,7 @@ resume-analyzer/
 
 ## 9. Resume Scoring Algorithms
 
-Resume Copilot uses two scoring layers—**AI diagnostic heuristics** generated by Gemini against structured JSON schemas (`config/features.js`) and **deterministic quantitative rubric evaluation** in `services/ScoringEngine.js` ([ScoringEngine.js:14-203](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/ScoringEngine.js#L14-L203)) + `analysisController.getDashboardStats`.
+Resume Copilot uses two scoring layers—**AI diagnostic heuristics** generated by Gemini against structured JSON schemas (`config/features.js`) and **deterministic quantitative rubric evaluation** in `services/ScoringEngine.js` ([ScoringEngine.js:14-203](ai-resume-backend/services/ScoringEngine.js#L14-L203)) + `analysisController.getDashboardStats`.
 
 ### `ScoringEngine.scoreOutput(feature, output, executionTime)`
 
@@ -433,7 +433,7 @@ MongoDB (Mongoose `^9.6.3`) manages **11 active collections** (+ 2 legacy schema
 
 ## 14. Error-Handling Mechanisms
 
-- **Global Express 5 Error Funnel ([errorHandler.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/middleware/errorHandler.js#L24-L97))**: Normalizes HTTP errors into `{ success: false, message }` for: `413` (`entity.too.large`), `403` (`CORS` policy rejections), `400` (`11000` duplicate key, `ValidationError`, `CastError`, Multer `LIMIT_FILE_SIZE`), `401` (`JsonWebTokenError`, `TokenExpiredError`), suppressing stack traces outside `development` and logging compact redacted JSON events outside `test`.
+- **Global Express 5 Error Funnel ([errorHandler.js](ai-resume-backend/middleware/errorHandler.js#L24-L97))**: Normalizes HTTP errors into `{ success: false, message }` for: `413` (`entity.too.large`), `403` (`CORS` policy rejections), `400` (`11000` duplicate key, `ValidationError`, `CastError`, Multer `LIMIT_FILE_SIZE`), `401` (`JsonWebTokenError`, `TokenExpiredError`), suppressing stack traces outside `development` and logging compact redacted JSON events outside `test`.
 - **Resilient Controller Propagation (`BF-28`, `BF-29`)**: Controllers explicitly trap `E11000` -> `400`, check `error.statusCode` (`502`/`503`/`504`) and `SyntaxError`/AI validation failures -> `502`, and avoid leaking raw internal stack/driver messages on `500`.
 - **Mid-Stream SSE Protection (`copilotController.js:358-412`)**: Once SSE headers flush (`res.headersSent`), HTTP status codes can no longer change. Any subsequent error checks `!res.writableEnded`, emits a structured SSE error frame (`data: {"error": ..., "interrupted": true}\n\n`), saves partial progress cleanly (`'interrupted'` vs `'failed'`), and closes cleanly without crashing Express.
 - **Unlinked Disk Safety (`resumeController.js:111-116`)**: Any throw inside `uploadResume` triggers `await fs.promises.unlink(req.file.path).catch(() => {})` inside `catch` before calling `next(error)`.
@@ -731,7 +731,7 @@ Across the three engineering audit & QA rounds (`E1`–`E15`, `BF-16`–`BF-25`,
 
 Imagine an interviewer opens these exact files on screen and asks about specific lines:
 
-### 1. [`services/activeRuns.js:23-29`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/activeRuns.js#L23-L29)
+### 1. [`services/activeRuns.js:23-29`](ai-resume-backend/services/activeRuns.js#L23-L29)
 ```js
 const work = Promise.resolve().then(() => execute(controller.signal));
 work.catch(() => {});
@@ -743,7 +743,7 @@ const promise = Promise.race([work, expiry]).finally(() => {
 - **Question:** *Why do we need BOTH `work.catch(() => {})` AND `if (this.entries.get(key) === promise)`?*
 - **Answer:** First, `Promise.race([work, expiry])` settles on whichever rejects first (`expiry` at `90s` with `504`). If the provider SDK (`work`) rejects *later* (`95s`), nothing awaits `work` anymore—without `work.catch(() => {})`, Node fires `unhandledRejection` and crashes the process (`E13`). Second, by `95s`, a new request for `key` might already have started Run #2 (`entries.set(key, promise2)`). Checking reference equality `=== promise` stops stale `.finally()` blocks from accidentally evicting Run #2 (`remediation.test.js:25-45`). Also note `timer.unref?.()` ensures an idle timeout won't keep Node alive during shutdown.
 
-### 2. [`controllers/copilotController.js:239-247`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/copilotController.js#L239-L247)
+### 2. [`controllers/copilotController.js:239-247`](ai-resume-backend/controllers/copilotController.js#L239-L247)
 ```js
 const claimed = await CopilotSession.updateOne({
   _id: existingSession._id, userId: req.user._id, 'messages.id': { $nin: [turnId, replyId] }
@@ -756,7 +756,7 @@ if (!claimed.modifiedCount) return res.status(409).json(...);
 - **Question:** *Why push an empty `'pending'` assistant reply BEFORE calling Gemini, and why check `'messages.id': { $nin }` in the query filter instead of checking in JS first?*
 - **Answer:** Checking in JS (`if (session.messages.some(...))`) creates a Time-of-Check to Time-of-Use (TOCTOU) race under simultaneous double-clicks. Combining the `$nin` filter + atomic `$push` inside MongoDB's single-document write lock guarantees at most **one** request wins (`modifiedCount === 1`), while the sibling returns `409`. Pre-allocating `replyId = turnId + ':reply'` reserves the exact chronological slot right below the user message so concurrent distinct turns never cross replies!
 
-### 3. [`controllers/copilotController.js:358-366`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/copilotController.js#L358-L366)
+### 3. [`controllers/copilotController.js:358-366`](ai-resume-backend/controllers/copilotController.js#L358-L366)
 ```js
 if (chunksSent > 0) {
   await saveReply('interrupted', accumulatedResponse);
@@ -770,7 +770,7 @@ if (chunksSent > 0) {
 - **Question:** *Why not retry the fallback model `'gemini-2.5-flash-lite'` here like the outer loop does on `429`/`503`?*
 - **Answer:** Because SSE chunks already delivered (`chunksSent > 0`) are irreversible on the wire. Retrying a new model from token 0 while `chunksSent > 0` would splice half of Flash's answer together with Flash Lite's opening sentences! We only retry transient errors cleanly when `chunksSent === 0`.
 
-### 4. [`models/Resume.js:55-61`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/models/Resume.js#L55-L61)
+### 4. [`models/Resume.js:55-61`](ai-resume-backend/models/Resume.js#L55-L61)
 ```js
 resumeSchema.pre(/^find/, function () {
   if (!Object.hasOwn(this.getFilter(), 'deletionPending')) this.where({ deletionPending: { $ne: true } });
@@ -779,7 +779,7 @@ resumeSchema.pre(/^find/, function () {
 - **Question:** *How does `deleteResume` (`resumeController.js:231`) still manage to find a document whose `deletionPending` might already be `true`?*
 - **Answer:** Notice `resumeController.js:231` explicitly passes `deletionPending: { $in: [null, false, true] }` in its filter! Because `Object.hasOwn(filter, 'deletionPending')` is `true`, the Mongoose `pre(/^find/)` hook intentionally steps aside—making `DELETE /api/resume/:id` idempotent on retries even after `deletionPending: true` was set, while normal `getAllResumes` / `getResume` queries automatically exclude half-deleted resumes.
 
-### 5. [`controllers/resumeController.js:229-238`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/resumeController.js#L229-L238)
+### 5. [`controllers/resumeController.js:229-238`](ai-resume-backend/controllers/resumeController.js#L229-L238)
 ```js
 const resume = await Resume.findOneAndUpdate(
   { _id: req.params.id, user: req.user._id, deletionPending: { $in: [null, false, true] } },
@@ -792,7 +792,7 @@ if (!resume && await Resume.exists({ _id: req.params.id, deletionPending: { $in:
 - **Question:** *Why check `Resume.exists(...)` without filtering `user` only when `findOneAndUpdate` returns `null`?*
 - **Answer:** Previously, querying `findById` -> checking ownership -> updating leaked a small race or forced two queries on every authorized delete. Putting `user: req.user._id` inside `findOneAndUpdate` guarantees unauthorized attackers can never even toggle `deletionPending: true`, and only the rare miss path checks `.exists()` to return accurate `403 Forbidden` (owned by someone else) vs `200` idempotent missing delete!
 
-### 6. [`services/resumeRetention.js:37-46`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/resumeRetention.js#L37-L46)
+### 6. [`services/resumeRetention.js:37-46`](ai-resume-backend/services/resumeRetention.js#L37-L46)
 ```js
 async function checkSources(record, ids, user) {
   const sources = [...new Set(ids.filter(Boolean).map(String))];
@@ -808,7 +808,7 @@ async function checkSources(record, ids, user) {
 - **Question:** *Why run `checkSources` AFTER creating the `Analysis`/`ArenaHistory` record instead of just checking before saving?*
 - **Answer:** Checking *before* `create()` leaves a window between the count check and the DB insert where `finishDeletion` might finish deleting old rows and miss the newly inserted one! Checking *after* `create()` creates an interlocking fence: if deletion won first, `checkSources` immediately rolls back (`record.deleteOne()` -> `409`); if the writer inserted right before `finishDeletion`'s `deleteMany()`, `finishDeletion` sweeps it cleanly!
 
-### 7. [`services/ScoringEngine.js:68-97`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/ScoringEngine.js#L68-L97)
+### 7. [`services/ScoringEngine.js:68-97`](ai-resume-backend/services/ScoringEngine.js#L68-L97)
 ```js
 const visited = new WeakSet();
 const traverse = (obj) => {
@@ -821,7 +821,7 @@ const traverse = (obj) => {
 - **Question:** *Why use a `WeakSet` instead of a regular `Set`, and why skip primitive elements inside `Array.isArray(value)`?*
 - **Answer:** (1) `WeakSet` holds weak object references allowing GC immediately if traversed temporarily and only requires reference identity tracking (whereas `for..in` + `hasOwnProperty` safely traverses even `Object.create(null)` objects). (2) Before `BF-27`, `else if (typeof obj[key] === 'object') traverse(...)` treated arrays (`typeof [] === 'object'`) as key-value objects, adding every array string (`suggestions: ["a"..."j"]`) to `totalFields` and falsely inflating `completeness` even when major keys were empty!
 
-### 8. [`services/aiHelper.js:153-180`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/aiHelper.js#L153-L180)
+### 8. [`services/aiHelper.js:153-180`](ai-resume-backend/services/aiHelper.js#L153-L180)
 ```js
 try {
   const parsed = JSON.parse(cleaned);
@@ -835,30 +835,30 @@ try {
 - **Question:** *Explain why `i = end` lives INSIDE the `try` block after `JSON.parse(cleaned)` succeeds rather than before `try`.*
 - **Answer:** If Gemini returns `{prefix {"atsScore": 85} suffix}`, `findBalancedJsonEnd` at `i=0` matches the outer `{` to the trailing `}`. Because that slice isn't valid JSON, `JSON.parse` throws into `catch`, skipping `i = end`! The loop therefore advances `i` by `1`, discovers the inner `{"atsScore": 85}`, parses it, and *only then* skips past `end` (`O(N)` on valid payloads, full recovery on noisy prefixes).
 
-### 9. [`services/groundClaims.js:3-5 & 29-41`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/groundClaims.js#L3-L41)
+### 9. [`services/groundClaims.js:3-5 & 29-41`](ai-resume-backend/services/groundClaims.js#L3-L41)
 - **Question:** *Why do both `quantity` and `rangePattern` check `(?<![A-Za-z0-9/_.]|[A-Za-z]-)`?*
 - **Answer:** Lookbehinds guarantee trailing digits inside identifiers (`OAuth2`, `EC2`, `S3`, `HTTP/2`, `v2.1`, `UTF-8`, `GPT-4`) aren't misidentified as standalone ungrounded numeric metrics when the word doesn't start with a currency sign (`$5M` still matches even after text!). Meanwhile `rangePattern` parses `5–8%` or `$100K–$150K` to seed both `5%` & `8%` (or `USD 100000` & `USD 150000`) into the normalized evidence `Set`.
 
-### 10. [`controllers/authController.js:311-333`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/authController.js#L311-L333)
+### 10. [`controllers/authController.js:311-333`](ai-resume-backend/controllers/authController.js#L311-L333)
 - **Question:** *Why does `verifyEmailOtp` filter `{ otpHash, consumed: false, expiresAt: { $gt: now }, attempts: { $lt: 5 } }` inside `findOneAndUpdate`, instead of checking `attempts` after fetching?*
 - **Answer:** Doing the check + consumption (`$set: { consumed: true, consumedAt }`) in one atomic MongoDB operation prevents two parallel requests carrying the same OTP from both reading `consumed: false` and both activating/creating users (`TOCTOU`), while bounding brute-force guesses cleanly to 5 attempts before lockout.
 
-### 11. [`middleware/authMiddleware.js:29-49`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/middleware/authMiddleware.js#L29-L49)
+### 11. [`middleware/authMiddleware.js:29-49`](ai-resume-backend/middleware/authMiddleware.js#L29-L49)
 - **Question:** *Why check `decoded.purpose && decoded.purpose !== 'access'` AND `(decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)` AND `decoded.iat < passwordChangedTime`?*
 - **Answer:** Defense-in-depth across three failure modes: (1) `purpose` blocks non-access tokens (`password_reset`) even if `JWT_RESET_SECRET` fallback happened in misconfigured non-prod tests; (2) `tokenVersion` catches instant sub-second invalidation right after password change/reset (notice `iat` has only 1-second Unix timestamp resolution!); (3) `passwordChangedAt` protects against legacy tokens lacking `tokenVersion`. Notice `authMiddleware` avoids breaking older pre-`tokenVersion` test tokens via `?? 0` while still invalidating them if `passwordChangedAt` is newer.
 
-### 12. [`middleware/uploadMiddleware.js:26-34`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/middleware/uploadMiddleware.js#L26-L34)
+### 12. [`middleware/uploadMiddleware.js:26-34`](ai-resume-backend/middleware/uploadMiddleware.js#L26-L34)
 - **Question:** *Why ignore `file.originalname`'s extension when building `uniqueName`?*
 - **Answer:** Attackers can upload arbitrary extensions (e.g. `resume.html` with PDF MIME or `doc.pdf` with DOCX MIME—as fixed in `BF-22`). Deriving `.docx`/`.pdf` exclusively from validated `file.mimetype` paired with `crypto.randomUUID()` eliminates directory traversal paths, collisions, filename enumeration, and mis-extension parser errors simultaneously.
 
-### 13. [`services/ValidationEngine.js:21-30 & 58-62`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/ValidationEngine.js#L21-L62)
+### 13. [`services/ValidationEngine.js:21-30 & 58-62`](ai-resume-backend/services/ValidationEngine.js#L21-L62)
 - **Question:** *Why delete `resumeText`, `resumeTextA`, `resumeTextB`, and `resumeId` before sending to the profanity/gibberish classifier?*
 - **Answer:** First, if all inputs were IDs or resume text (`Object.keys(validationTargets).length === 0`), skipping the validation Gemini call cuts latency (~500ms) and token cost to zero (`ats_analysis`, `resume_rebuilder`, `resume_comparison`). Second, sending a 25,000-char résumé to an 8s classifier risks prompt-injection confusion or timeouts; short user inputs (`targetRole`, `companyName`, `goal`) validate cheaply in a few dozen tokens.
 
-### 14. [`api/readChatStream.js:8-26`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-frontend/src/api/readChatStream.js#L8-L26)
+### 14. [`api/readChatStream.js:8-26`](ai-resume-frontend/src/api/readChatStream.js#L8-L26)
 - **Question:** *Why check `onText(event.text)` BEFORE `if (event.done === true) return;`, and why throw at line 25 (`if (done)`)?*
 - **Answer:** Some proxies/servers coalesce the final chunk and termination signal into one SSE JSON payload (`data: {"text":"world","done":true}\n\n`). Returning immediately on `event.done === true` before reading `event.text` silently dropped the final words (`E6`)! Throwing at line 25 catches silent connection drops/truncated streams where the socket closed without ever receiving `{ done: true }`, surfacing an explicit error state instead of showing a half-finished reply as complete.
 
-### 15. [`controllers/arenaController.js:20-66 & 114-166`](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/arenaController.js#L114-L166)
+### 15. [`controllers/arenaController.js:20-66 & 114-166`](ai-resume-backend/controllers/arenaController.js#L114-L166)
 - **Question:** *Why resolve `resumeId` ownership BEFORE computing `cacheKey` and checking the 24h cache (`line 114`)?*
 - **Answer:** Checking `ArenaHistory` cache solely from raw `{ resumeId }` before `resolveResumeText` checks ownership could let timing/error responses leak existence, OR fail to detect whether the user modified/deleted the resume! Fetching `extractedText` first enforces `403` / `404` (`deletionPending`) immediately *and* hashes actual text bytes (`resumeTextHash`), guaranteeing cache accuracy and owner isolation.

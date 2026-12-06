@@ -40,20 +40,20 @@ A deterministic file walk excluding `node_modules`, `.git`, `dist`, `coverage`, 
 ### Git History & Workspace Diff Inspection
 - **Commits `82e3f40..HEAD`:** `3` commits (`fe6c277`, `bdb71be`, `353c31e`) spanning `67 files changed, 789 insertions(+), 710 deletions(-)`.
 - **Uncommitted working tree:** `124` changed/deleted files plus untracked tools/docs on branch `remediation/december-review` (left uncommitted per repository user rules).
-- **Secret / upload tracking check:** `GIT_SECRET_UPLOAD_CLEAN` — only `.env.example` templates are tracked; no live credentials, `.env` files, or binary resume uploads are committed in the current tree (aside from historical commit `84c4e61` noted in hygiene checks).
+- **Secret / upload tracking & `84c4e61` forensics:** `GIT_SECRET_UPLOAD_CLEAN` — only `.env.example` templates are tracked; no live credentials, `.env` files, or binary resume uploads are committed in the current tree. Forensic binary comparison of historical commit `84c4e61` (`uploads/resumes/6a2e91632e07f851a8b627b4-1781436773421.pdf`, `2,041` bytes) against [`ai-resume-backend/tests/fixtures/sample.pdf`](../ai-resume-backend/tests/fixtures/sample.pdf) (`2,041` bytes) proved both share an identical compressed PDF page stream and extracted text (`798` chars — synthetic `Jane Doe` / `jane.doe@example.com` fixture), differing only in `/CreationDate` and trailer `/ID` (zero real PII; deleted from HEAD in `bdb71be`).
 
 ---
 
 ## 3. Feature-to-UI Parity Matrix
 
-Inspection of [features.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/config/features.js) and AST/import tracing of [App.jsx](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-frontend/src/App.jsx) confirmed:
+Inspection of [features.js](../ai-resume-backend/config/features.js) and AST/import tracing of [App.jsx](../ai-resume-frontend/src/App.jsx) confirmed:
 
 - **Active & Wired UI Features:**
-  - `8` of `17` registered `FEATURES` in [features.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/config/features.js) plus streaming AI `copilot` ([copilotRoutes.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/routes/copilotRoutes.js)) are wired end-to-end into mounted pages (`17` mounted `pages/*.jsx`, `ArenaWorkspace.jsx`, `ResumeUploadZone.jsx`, `ResumePDFGenerator.jsx`, `Sidebar.jsx`, `Topbar.jsx`, `CommandPalette.jsx`, `PrivacyCenter.jsx`, `SecurityCenter.jsx`, `AIPreferences.jsx`).
+  - `8` of `17` registered `FEATURES` in [features.js](../ai-resume-backend/config/features.js) plus streaming AI `copilot` ([copilotRoutes.js](../ai-resume-backend/routes/copilotRoutes.js)) are wired end-to-end into mounted pages (`17` mounted `pages/*.jsx`, `ArenaWorkspace.jsx`, `ResumeUploadZone.jsx`, `ResumePDFGenerator.jsx`, `Sidebar.jsx`, `Topbar.jsx`, `CommandPalette.jsx`, `PrivacyCenter.jsx`, `SecurityCenter.jsx`, `AIPreferences.jsx`).
 - **Backend / Context Features Without Mounted UI Controls:**
   - **`8` registered Arena features** exist in backend contracts/routes without mounted frontend UI screens: `version_compare`, `career_mentor`, `roadmap_generator`, `project_analyzer`, `portfolio_analyzer`, `recruiter_simulator`, `placement_predictor`, `salary_estimator`.
-  - **Standalone unmounted backend endpoints:** [resumeBoostRoutes.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/routes/resumeBoostRoutes.js), `/api/bullets/enhance-bulk` ([bulletEnhancerRoutes.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/routes/bulletEnhancerRoutes.js)), `/api/weak-language/*` ([weakLanguageRoutes.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/routes/weakLanguageRoutes.js)), `/api/contact/submit` ([contactRoutes.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/routes/contactRoutes.js)).
-  - **Context-only UI state:** `setCompareMode` and `setSelectedModel` in [ModelContext.jsx](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-frontend/src/context/ModelContext.jsx) have `0` UI callers in the active mounted component tree.
+  - **Standalone unmounted backend endpoints:** [resumeBoostRoutes.js](../ai-resume-backend/routes/resumeBoostRoutes.js), `/api/bullets/enhance-bulk` ([bulletEnhancerRoutes.js](../ai-resume-backend/routes/bulletEnhancerRoutes.js)), `/api/weak-language/*` ([weakLanguageRoutes.js](../ai-resume-backend/routes/weakLanguageRoutes.js)), `/api/contact/submit` ([contactRoutes.js](../ai-resume-backend/routes/contactRoutes.js)).
+  - **Context-only UI state:** `setCompareMode` and `setSelectedModel` in [ModelContext.jsx](../ai-resume-frontend/src/context/ModelContext.jsx) have `0` UI callers in the active mounted component tree.
 
 ---
 
@@ -61,20 +61,25 @@ Inspection of [features.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/
 
 Every fix below was applied directly to the repository **before** running the final verification suite:
 
-1. **Dashboard `recentActivity` Role Fallback Bug — [analysisController.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/analysisController.js#L465-L475)**
+1. **Dashboard `recentActivity` Role Fallback Bug — [analysisController.js](../ai-resume-backend/controllers/analysisController.js#L465-L475)**
    - **Root Cause:** `getDashboardStats` built `recentActivity` descriptions using `activity.input?.role`, ignoring `activity.input?.targetRole`. Submissions from `OutreachPage` (which populate `targetRole`) rendered as `"Message for role at <company>"` instead of the target role.
-   - **Fix Applied:** Updated `recentActivity` formatting for `cover_letter` and `outreach` (`targetRole || role`) in [analysisController.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/controllers/analysisController.js#L465-L475).
-   - **Verification:** Covered by the `outreach` `targetRole` dashboard regression test added in [qaAdversarial.test.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/tests/qaAdversarial.test.js), verifying `"Message for Platform Engineer at Acme Corp"`.
+   - **Fix Applied:** Updated `recentActivity` formatting for `cover_letter` and `outreach` (`targetRole || role`) in [analysisController.js](../ai-resume-backend/controllers/analysisController.js#L465-L475).
+   - **Verification:** Covered by the `outreach` `targetRole` dashboard regression test added in [qaAdversarial.test.js](../ai-resume-backend/tests/qaAdversarial.test.js), verifying `"Message for Platform Engineer at Acme Corp"`.
 
-2. **False-Positive Concurrent Delete + Arena Test & Misnamed XSS Test — [qaAdversarial.test.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/tests/qaAdversarial.test.js#L523-L577)**
-   - **Root Cause:** The concurrent delete + Arena execution test previously sent top-level `{ models, resumeId, inputs: { resumeText } }`, bypassing `inputs.resumeId` lookup so `sourceResumes` remained `[]` and `orphanCount === 0` passed trivially without exercising `checkSources` or deletion cleanup. Separately, a misnamed XSS cover-letter test performed a no-op assertion ([qaAdversarial.test.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/tests/qaAdversarial.test.js#L703-L715)).
-   - **Fix Applied:** Updated the concurrent Arena payload to send `inputs: { resumeId }` cleanly exercising source binding/cleanup, and replaced the no-op XSS cover-letter test with schema-rejection and `outreach` `targetRole` dashboard regression checks ([qaAdversarial.test.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/tests/qaAdversarial.test.js#L784-L809)).
+2. **False-Positive Concurrent Delete + Arena Test & Misnamed XSS Test — [qaAdversarial.test.js](../ai-resume-backend/tests/qaAdversarial.test.js#L523-L577)**
+   - **Root Cause:** The concurrent delete + Arena execution test previously sent top-level `{ models, resumeId, inputs: { resumeText } }`, bypassing `inputs.resumeId` lookup so `sourceResumes` remained `[]` and `orphanCount === 0` passed trivially without exercising `checkSources` or deletion cleanup. Separately, a misnamed XSS cover-letter test performed a no-op assertion ([qaAdversarial.test.js](../ai-resume-backend/tests/qaAdversarial.test.js#L703-L715)).
+   - **Fix Applied:** Updated the concurrent Arena payload to send `inputs: { resumeId }` cleanly exercising source binding/cleanup, and replaced the no-op XSS cover-letter test with schema-rejection and `outreach` `targetRole` dashboard regression checks ([qaAdversarial.test.js](../ai-resume-backend/tests/qaAdversarial.test.js#L784-L809)).
    - **Verification:** Confirmed passing in backend Jest (`202/202`).
 
-3. **Weak Mongoose `.findOne(...)` Assertions — [app.test.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/tests/app.test.js#L434)**
-   - **Root Cause:** Four assertions ([app.test.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/tests/app.test.js#L434), `#L550`, `#L577`, `#L1296`) used `expect(doc).toBeDefined()` on `.findOne(...)` queries, which passes even when Mongoose returns `null`.
+3. **Weak Mongoose `.findOne(...)` Assertions — [app.test.js](../ai-resume-backend/tests/app.test.js#L434)**
+   - **Root Cause:** Four assertions ([app.test.js](../ai-resume-backend/tests/app.test.js#L434), `#L550`, `#L577`, `#L1296`) used `expect(doc).toBeDefined()` on `.findOne(...)` queries, which passes even when Mongoose returns `null`.
    - **Fix Applied:** Replaced all four checks with `expect(doc).not.toBeNull()`.
    - **Verification:** Confirmed passing in backend Jest (`202/202`).
+
+4. **Pre-Push Settings Form Hydration Race & E2E Synchronization — [SettingsPage.jsx](../ai-resume-frontend/src/pages/SettingsPage.jsx), [browser.cjs](../qa/browser.cjs)**
+   - **Root Cause:** On `/settings` mount, `refreshUser()` resolved concurrently with `useEffect([user])`, overwriting typed unsaved `ProfileOverview`/`AIPreferences` inputs if `GET /api/auth/me` returned mid-edit. Additionally, [browser.cjs](../qa/browser.cjs) reloaded immediately upon HTTP `200` before `updateUser`/`loginWithToken` persisted `localStorage` changes.
+   - **Fix Applied:** Guarded `SettingsPage` hydration with synchronous `profileDirtyRef`/`aiDirtyRef` refs cleared only upon save, and waited for post-save confirmation / rotated `localStorage.token` in [browser.cjs](../qa/browser.cjs) prior to page reloads.
+   - **Verification:** Re-verified clean across `npm run lint`, `npm run build`, and `node qa/browser.cjs` (`18/18`).
 
 ---
 
@@ -95,31 +100,33 @@ All commands below were executed **after the final source/test edit**:
 
 ---
 
-## 6. Remaining Documentation Discrepancies
+## 6. Documentation Discrepancies Identified & Reconciled
 
-Inspection of existing documentation against actual code found the following inaccuracies that pre-existed this final report:
-1. [CODEBASE_AUDIT_CHECKLIST.md](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/docs/CODEBASE_AUDIT_CHECKLIST.md#L34) states that `server.js` triggers resume reconciliation; in reality `reconcileResumes.js` is CLI-only and never called by [server.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/server.js). Line 11 also omits `testStream.js` among tracked debug scripts; lines 132 & 143 cite stale `5 suites, 173 tests` and `68 active modules` (`6 suites, 202 tests` and `67` mounted `.js`/`.jsx` modules); lines 179–182 still read `"Authoring in this audit"`.
-2. [ARCHITECTURE.md](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/docs/ARCHITECTURE.md#L134) states `68 active mounted modules` vs actual AST count of `67`.
-3. [TEST_REPORT.md](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/docs/TEST_REPORT.md#L12) (and line 17), [QA_VERIFICATION_REPORT.md](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/docs/QA_VERIFICATION_REPORT.md#L15) (and line 20), and [CODEBASE_AUDIT_CHECKLIST.md](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/docs/CODEBASE_AUDIT_CHECKLIST.md#L19) state [qa/benchmark.cjs](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/qa/benchmark.cjs#L20) targets `/api/health` when line 20 actually targets `/api/analysis/dashboard/stats`, and retain stale `199/199` test counts.
-4. [README.md](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/README.md#L76) lists stale `Backend Jest (5 suites, 168 tests) + Frontend stream tests (6 tests)` (actual: `6` suites, `202` tests + `9` stream tests).
-5. [FILE_INVENTORY.md](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/docs/audit/FILE_INVENTORY.md) (`Nov 10, 2026`, SHA `5286307`) lists removed legacy files (`BillingDashboard.jsx`) and omits December remediation modules.
+Inspection of existing documentation against actual source files uncovered discrepancies that have been **reconciled** prior to commit:
+1. [CODEBASE_AUDIT_CHECKLIST.md](CODEBASE_AUDIT_CHECKLIST.md): Fixed `server.js` / `reconcileResumes.js` (CLI-only, not called on startup), added `testStream.js`, corrected `qa/benchmark.cjs` target (`GET /api/analysis/dashboard/stats`), updated module/test counts (`67` active modules, `6` Jest suites / `202` tests, `9` frontend tests), corrected `12` route files header, and cleared stale `"Authoring in this audit"` labels.
+2. [ARCHITECTURE.md](ARCHITECTURE.md): Updated mounted module count from `68` to `67`.
+3. [TEST_REPORT.md](TEST_REPORT.md), [QA_VERIFICATION_REPORT.md](QA_VERIFICATION_REPORT.md), [PRODUCTION_READINESS_REPORT.md](PRODUCTION_READINESS_REPORT.md), and [remediation/](remediation/): Updated test counts (`202/202` backend + `9/9` frontend), `qa/benchmark.cjs` endpoint (`/api/analysis/dashboard/stats`), and `84c4e61` synthetic fixture forensics.
+4. [README.md](../README.md): Updated test counts (`6` suites, `202` backend tests + `9` frontend tests) and linked top-level acceptance, readiness, QA, and security reports.
+5. [SECURITY_AUDIT.md](SECURITY_AUDIT.md): Added verified forensic proof that `84c4e61`'s PDF equals `sample.pdf`'s synthetic `Jane Doe` fixture content stream and extracted text.
+6. [PROJECT_EXPLANATION.md](../PROJECT_EXPLANATION.md) and active docs: Replaced machine-local absolute file paths with portable repo-relative links and updated `/api/health` / `/api/readiness` rate-limit exemption notes.
+7. **Archival Checkpoints Preserved:** Earlier point-in-time snapshots ([audit/FILE_INVENTORY.md](audit/FILE_INVENTORY.md) from `Nov 10, 2026`, `SHA 5286307`, plus `BASELINE_REPORT.md` / `ENGINEERING_TEST_REPORT.md`) remain preserved untouched as historical baselines.
 
 ---
 
 ## 7. Security Risks, Technical Debt & Unverified Functionality
 
 ### Unverified Functionality (Requires Pre-Release Live Staging Verification)
-- **Live External Providers:** `@google/generative-ai`, Google OAuth `verifyIdToken`/`tokeninfo`, and Brevo/SMTP transactional emails are mocked in automated suites and `qa/browser.cjs`. Live credential smoke checks (including [integrityCheck.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/scripts/integrityCheck.js) with real environment secrets) were not run during this audit.
-- **Route Mobile Axe Coverage Edge Case:** `/reset-password/:token` was inspected in source, exercised via API OTP reset tests ([app.test.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/tests/app.test.js)), and tested in desktop UI E2E journey #18 (`qa/browser.cjs`), but was not scanned separately inside the 390px mobile `axe` loop.
+- **Live External Providers:** `@google/generative-ai`, Google OAuth `verifyIdToken`/`tokeninfo`, and Brevo/SMTP transactional emails are mocked in automated suites and `qa/browser.cjs`. Live credential smoke checks (including [integrityCheck.js](../ai-resume-backend/scripts/integrityCheck.js) with real environment secrets) were not run during this audit.
+- **Route Mobile Axe Coverage Edge Case:** `/reset-password/:token` was inspected in source, exercised via API OTP reset tests ([app.test.js](../ai-resume-backend/tests/app.test.js)), and tested in desktop UI E2E journey #18 (`qa/browser.cjs`), but was not scanned separately inside the 390px mobile `axe` loop.
 
 ### Remaining Security Risks
 - **Client-Side Token Storage:** JWT tokens are persisted in browser `localStorage`, which remains susceptible to token theft if a future XSS vector is introduced (currently mitigated by React auto-escaping and zero unsafe DOM injection sinks). HttpOnly cookie migration is recommended for hardened deployments.
-- **TokenBlocklist Raw Token Column:** [TokenBlocklist.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/models/TokenBlocklist.js) retains a legacy raw `token` field alongside `tokenHash`.
-- **Single-Process Security State:** Express rate limiters and [activeRuns.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/services/activeRuns.js) run in-memory per Node process (non-distributed across horizontal replicas), and limiters in [resumeRoutes.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/routes/resumeRoutes.js) and [interviewPrepRoutes.js](file:///Users/sumitagrawal/PROJECTS/resume-analyzer/ai-resume-backend/routes/interviewPrepRoutes.js) lack `NODE_ENV === 'test'` skip guards.
+- **TokenBlocklist Raw Token Column:** [TokenBlocklist.js](../ai-resume-backend/models/TokenBlocklist.js) retains a legacy raw `token` field alongside `tokenHash`.
+- **Single-Process Security State:** Express rate limiters and [activeRuns.js](../ai-resume-backend/services/activeRuns.js) run in-memory per Node process (non-distributed across horizontal replicas), and limiters in [resumeRoutes.js](../ai-resume-backend/routes/resumeRoutes.js) and [interviewPrepRoutes.js](../ai-resume-backend/routes/interviewPrepRoutes.js) lack `NODE_ENV === 'test'` skip guards.
 
 ### Remaining Technical Debt & Operational Limitations
 - **Single-Node File Storage:** Uploaded resumes are persisted to local disk under `/uploads/resumes`, preventing stateless multi-instance scaling until replaced with object storage (S3/GCS).
-- **Dead / Legacy Surface:** `60` unmounted frontend legacy `.js`/`.jsx` files (`127` total vs `67` mounted) and `18` backend scratch/debug scripts (`15` under `ai-resume-backend/scratch/` plus tracked `test-403.js`, `test-db.js`, `testStream.js`) remain alongside untracked gitignored `uploads/resumes/6a2e91632e07f851a8b627b4-1781436773421.pdf` and historical commit `84c4e61`.
+- **Dead / Legacy Surface:** `60` unmounted frontend legacy `.js`/`.jsx` files (`127` total vs `67` mounted) and `18` backend scratch/debug scripts (`15` under `ai-resume-backend/scratch/` plus tracked `test-403.js`, `test-db.js`, `testStream.js`) remain alongside gitignored `uploads/resumes/6a2e91632e07f851a8b627b4-1781436773421.pdf` and historical commit `84c4e61` (verified synthetic fixture only).
 - **Accessibility Structure Note:** Workspace pages render a dual-`<h1>` hierarchy (`Topbar` heading + page `<h1>`), which passes automated WCAG 2.1 AA `axe` checks but should be consolidated to a single semantic `<h1>` per page.
 - **Bundle & Runtime Notes:** Lazy `html2pdf` chunk builds to `975.75 kB` (`278.58 kB` gzip >800 kB Vite warning); local environment runs Node `v26.13.1` vs pinned `24.x` (producing `EBADENGINE` warnings on `npm ci`).
 
@@ -132,5 +139,5 @@ Inspection of existing documentation against actual code found the following ina
 **Pre-Production Release Gate Checklist (Required to Upgrade to Full Pass):**
 1. Execute live staging smoke validation with real `GEMINI_API_KEY`, Google OAuth client credentials, Brevo/SMTP transport, and TLS MongoDB (`scripts/integrityCheck.js` + end-to-end OTP, OAuth login, and real Gemini streaming/analysis calls).
 2. Decide product disposition (implement UI screens or remove dead surface) for the `8` unexposed Arena features, standalone routes (`/api/bullets/enhance-bulk`, `/api/weak-language/*`, `/api/contact/submit`, `resumeBoostRoutes.js`), and `ModelContext` switcher state.
-3. Clean or archive the `60` unmounted frontend modules, `18` backend scratch/debug scripts, legacy raw `token` persistence in `TokenBlocklist`, and align stale doc metrics.
+3. Clean or archive the `60` unmounted frontend modules, `18` backend scratch/debug scripts, and legacy raw `token` persistence in `TokenBlocklist`.
 4. Migrate disk `/uploads/resumes`, rate limiters, and `ActiveRuns` out of single-process memory/disk before scaling beyond a single Node instance.

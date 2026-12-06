@@ -131,7 +131,7 @@ sequenceDiagram
 
 ## 5. Frontend Route & Component Graph (`ai-resume-frontend/`)
 
-Tracing imports from `src/main.jsx` -> `src/App.jsx` identifies **68 active mounted modules** (and **60 unmounted legacy modules** retained without unsafe DOM patterns):
+Tracing imports from `src/main.jsx` -> `src/App.jsx` identifies **67 active mounted modules** (and **60 unmounted legacy modules** retained without unsafe DOM patterns):
 
 - **Public Routes**: `/` (`LandingPage`), `/login` (`Login`), `/register` (`Register`), `/verify-email` (`VerifyEmailPage`), `/forgot-password` (`ForgotPassword`), `/reset-password/:token` (`ResetPasswordPage`).
 - **Protected Workspace Routes (`ProtectedRoute` -> `DashboardLayout`)**:

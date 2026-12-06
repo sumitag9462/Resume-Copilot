@@ -23,8 +23,9 @@ This document presents the consolidated OWASP security review, verified controls
 ## 2. Historical Data & Operational Security Disclosures
 
 1. **Historical Git Upload Commit (`84c4e61`)**:
-   - A sample PDF (`uploads/resumes/6a2e91632e07f851a8b627b4-1781436773421.pdf`) was committed in historical revision `84c4e61` and removed from HEAD in `bdb71be`. `.gitignore` ignores `/uploads/` and `/ai-resume-backend/uploads/`, and `.github/workflows/qa.yml` fails CI if any upload or `.env` file becomes tracked (`git ls-files` confirms only `.env.example` templates are tracked).
-   - Git history was **not rewritten** per non-destructive policy. Operators making the repository public must rewrite prior history (`git filter-repo --invert-paths --path uploads --path ai-resume-backend/uploads`) with explicit authorization.
+   - A sample PDF (`uploads/resumes/6a2e91632e07f851a8b627b4-1781436773421.pdf`) was committed in historical revision `84c4e61` (ancestor of `origin/main` and `remediation/december-review`) and removed from HEAD in `bdb71be`. Forensic binary inspection comparing `84c4e61`'s blob against `ai-resume-backend/tests/fixtures/sample.pdf` confirmed that both files are `2,041` bytes with an identical compressed PDF page stream and identical extracted text (`798` chars — the synthetic `Jane Doe` / `jane.doe@example.com` fixture), differing only in PDF `/CreationDate` metadata and trailer `/ID`. Zero personal or confidential PII is exposed in that artifact.
+   - `.gitignore` ignores `/uploads/` and `/ai-resume-backend/uploads/`, and `.github/workflows/qa.yml` fails CI if any upload or `.env` file becomes tracked (`git ls-files` confirms only `.env.example` templates are tracked).
+   - Git history was **not rewritten** per non-destructive policy. If you ever want to purge the dead upload blob from shared history (`main` and feature branches), run `git filter-repo --invert-paths --path uploads --path ai-resume-backend/uploads` with explicit authorization.
 2. **Legacy Untracked Workspace Artifacts**:
    - Local `.env` files (`ai-resume-backend/.env`, `ai-resume-frontend/.env`), `ai-resume-backend/scratch/*`, `AI-resume.mp4`, and `uploads/resumes/6a2e91632e07f851a8b627b4-1781436773421.pdf` are ignored by `.gitignore` and kept untouched locally per policy.
 3. **Production Deployment Security Prerequisites**:
