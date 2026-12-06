@@ -120,6 +120,7 @@ async function run() {
     await page.getByLabel(/Location/i).fill('Bengaluru');
     const saved=page.waitForResponse(r=>r.url().endsWith('/user/profile') && r.request().method()==='PUT');
     await page.getByRole('button',{name:/Save Profile/i}).click();assert.equal((await saved).status(),200);
+    await visible('Profile updated successfully!');
     await page.reload();assert.equal(await page.getByLabel(/Location/i).inputValue(),'Bengaluru');
     await page.getByRole('tab',{name:'Security'}).click();
     await page.getByLabel('Current Password',{exact:true}).fill(password);
@@ -128,6 +129,7 @@ async function run() {
     const oldToken=token;
     const pwdResp=page.waitForResponse(r=>r.url().endsWith('/user/password') && r.request().method()==='PUT');
     await page.getByRole('button',{name:/Update Password/i}).click();assert.equal((await pwdResp).status(),200);
+    await page.waitForFunction(prev=>localStorage.token && localStorage.token !== prev, oldToken);
     await page.reload();await visible('Profile Overview');
     token=await page.evaluate(()=>localStorage.token);
     assert.notEqual(token,oldToken);

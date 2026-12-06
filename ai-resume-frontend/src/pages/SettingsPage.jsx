@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   User, Lock, BrainCircuit, Settings2, ShieldCheck
@@ -40,6 +40,17 @@ const SettingsPage = () => {
     strictAts: user?.settings?.ai?.strictAts ?? false,
   });
 
+  // Track local unsaved edits so background refreshUser() never clobbers typed input.
+  const profileDirtyRef = useRef(false);
+  const aiDirtyRef = useRef(false);
+
+  const handleSetName = (val) => { profileDirtyRef.current = true; setName(val); };
+  const handleSetPlace = (val) => { profileDirtyRef.current = true; setPlace(val); };
+  const handleSetDesiredRole = (val) => { profileDirtyRef.current = true; setDesiredRole(val); };
+  const handleSetCoverTone = (val) => { aiDirtyRef.current = true; setCoverTone(val); };
+  const handleSetAtsKeywords = (val) => { aiDirtyRef.current = true; setAtsKeywords(val); };
+  const handleSetAiPrefs = (val) => { aiDirtyRef.current = true; setAiPrefs(val); };
+
   useEffect(() => {
     refreshUser?.().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -47,10 +58,12 @@ const SettingsPage = () => {
 
   useEffect(() => {
     if (user) {
-      setName(user.name || '');
-      setPlace(user.place || '');
-      setDesiredRole(user.desiredRole || '');
-      if (user.settings?.ai) {
+      if (!profileDirtyRef.current) {
+        setName(user.name || '');
+        setPlace(user.place || '');
+        setDesiredRole(user.desiredRole || '');
+      }
+      if (!aiDirtyRef.current && user.settings?.ai) {
         setCoverTone(user.settings.ai.coverTone || 'professional');
         setAtsKeywords(user.settings.ai.atsKeywords || 'balanced');
         setAiPrefs({
@@ -74,6 +87,7 @@ const SettingsPage = () => {
         desiredRole: desiredRole.trim()
       });
       if (res.success) {
+        profileDirtyRef.current = false;
         updateUser(res.user);
         toast.success('Profile updated successfully!');
       } else {
@@ -114,6 +128,7 @@ const SettingsPage = () => {
       const newSettings = { coverTone, atsKeywords, ...aiPrefs };
       const res = await userApi.updateAiSettings(newSettings);
       if (res.success) {
+        aiDirtyRef.current = false;
         updateUser({ settings: res.settings });
         toast.success('AI preferences saved!');
       } else {
@@ -208,11 +223,11 @@ const SettingsPage = () => {
                   <ProfileOverview
                     user={user}
                     name={name}
-                    setName={setName}
+                    setName={handleSetName}
                     place={place}
-                    setPlace={setPlace}
+                    setPlace={handleSetPlace}
                     desiredRole={desiredRole}
-                    setDesiredRole={setDesiredRole}
+                    setDesiredRole={handleSetDesiredRole}
                     saving={savingProfile}
                     handleSave={handleSaveProfile}
                   />
@@ -235,9 +250,9 @@ const SettingsPage = () => {
               {activeTab === 'ai' && (
                 <motion.div key="ai" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
                   <AIPreferences
-                    coverTone={coverTone} setCoverTone={setCoverTone}
-                    atsKeywords={atsKeywords} setAtsKeywords={setAtsKeywords}
-                    aiPrefs={aiPrefs} setAiPrefs={setAiPrefs}
+                    coverTone={coverTone} setCoverTone={handleSetCoverTone}
+                    atsKeywords={atsKeywords} setAtsKeywords={handleSetAtsKeywords}
+                    aiPrefs={aiPrefs} setAiPrefs={handleSetAiPrefs}
                     handleSaveAiPrefs={handleSaveAiPrefs}
                   />
                 </motion.div>
