@@ -71,4 +71,8 @@ const interviewHistorySchema = new mongoose.Schema({
   }
 });
 
+interviewHistorySchema.index({ userId: 1, createdAt: -1 });
+interviewHistorySchema.index({ userId: 1, sourceResume: 1 });
+interviewHistorySchema.index({ userId: 1, resume: 1 });
+
 module.exports = mongoose.model('InterviewHistory', interviewHistorySchema);

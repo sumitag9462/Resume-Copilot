@@ -1,13 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import gsap from 'gsap';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Sparkles, Check, Cpu, FileText, Target, Award, Play, Terminal, ChevronDown } from 'lucide-react';
+import { ArrowRight, Sparkles, Check, FileText, Target, Play, Terminal } from 'lucide-react';
 import { Canvas } from '@react-three/fiber';
 import HeroBackground3D from './HeroBackground3D';
 import MagneticButton from './MagneticButton';
-import GradientButton from '../ui/GradientButton';
-import GlassCard from '../ui/GlassCard';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
 export default function LandingHero() {

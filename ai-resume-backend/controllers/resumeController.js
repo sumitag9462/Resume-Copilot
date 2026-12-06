@@ -231,7 +231,7 @@ const deleteResume = async (req, res, next) => {
       { _id: req.params.id, user: req.user._id, deletionPending: { $in: [null, false, true] } },
       { $set: { deletionPending: true } }, { returnDocument: 'after' }
     );
-    if (!resume && await Resume.exists({ _id: req.params.id })) {
+    if (!resume && await Resume.exists({ _id: req.params.id, deletionPending: { $in: [null, false, true] } })) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
     if (resume) await require('../services/resumeRetention').finishDeletion(resume);

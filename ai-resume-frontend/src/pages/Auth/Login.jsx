@@ -24,6 +24,11 @@ export default function LoginPage() {
       const token = credentialResponse.access_token || credentialResponse.credential;
       const res = await loginWithGoogle(token);
       if (res && res.success) {
+        if (res.user?.isVerified === false) {
+          toast('Please verify your email address before entering the workspace.');
+          navigate(`/verify-email?email=${encodeURIComponent(res.user.email)}`);
+          return;
+        }
         toast.success(`Welcome back, ${res.user?.name ? res.user.name.split(' ')[0] : ''}!`);
         navigate('/dashboard');
       } else {
@@ -62,6 +67,11 @@ export default function LoginPage() {
     try {
       const res = await login(trimmedEmail, password);
       if (res && res.success) {
+        if (res.user?.isVerified === false) {
+          toast('Please verify your email address before entering the workspace.');
+          navigate(`/verify-email?email=${encodeURIComponent(res.user.email)}`);
+          return;
+        }
         toast.success(`Welcome back, ${res.user?.name ? res.user.name.split(' ')[0] : ''}!`);
         navigate('/dashboard');
       } else {

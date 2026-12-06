@@ -62,11 +62,14 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (error.response?.data?.code === 'VERIFICATION_REQUIRED' && !window.location.pathname.startsWith('/verify-email')) {
+      window.location.assign('/verify-email')
+    }
     if (error.response?.status === 401) {
       localStorage.removeItem('token')
       localStorage.removeItem('user')
       // Only redirect if not already on an auth page
-      const authPages = ['/login', '/register', '/forgot-password', '/reset-password']
+      const authPages = ['/login', '/register', '/verify-email', '/forgot-password', '/reset-password']
       const isAuthPage = authPages.some(p => window.location.pathname.includes(p))
       if (!isAuthPage) {
         window.location.href = '/login'

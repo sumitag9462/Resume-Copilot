@@ -46,6 +46,7 @@ const JDMatchPage = lazy(() => import('./pages/JDMatchPage'))
 const CoverLetterPage = lazy(() => import('./pages/CoverLetterPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const ResumeComparisonPage = lazy(() => import('./pages/ResumeComparisonPage'))
+const OutreachPage = lazy(() => import('./pages/OutreachPage'))
 const CopilotPage = lazy(() => import('./pages/CopilotPage'))
 
 const App = () => {
@@ -98,6 +99,10 @@ const App = () => {
           <Route
             path="/cover-letter"
             element={<ProtectedRoute><PageWrapper><CoverLetterPage /></PageWrapper></ProtectedRoute>}
+          />
+          <Route
+            path="/outreach"
+            element={<ProtectedRoute><PageWrapper><OutreachPage /></PageWrapper></ProtectedRoute>}
           />
           <Route
             path="/resume-comparison"

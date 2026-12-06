@@ -13,11 +13,17 @@ const fs       = require('fs');
 const parseFile = async (filePath, fileType) => {
   let parser = null;
   try {
-    const normalizedType = (fileType || '').toLowerCase().includes('pdf') || (filePath && filePath.toLowerCase().endsWith('.pdf'))
+    const lowerType = (fileType || '').toLowerCase();
+    const lowerPath = (filePath || '').toLowerCase();
+    const normalizedType = lowerType.includes('pdf')
       ? 'pdf'
-      : (fileType || '').toLowerCase().includes('docx') || (filePath && filePath.toLowerCase().endsWith('.docx'))
+      : (lowerType.includes('docx') || lowerType.includes('wordprocessingml'))
         ? 'docx'
-        : null;
+        : (!lowerType && lowerPath.endsWith('.pdf'))
+          ? 'pdf'
+          : (!lowerType && lowerPath.endsWith('.docx'))
+            ? 'docx'
+            : null;
 
     if (normalizedType === 'pdf') {
       const dataBuffer = await fs.promises.readFile(filePath);

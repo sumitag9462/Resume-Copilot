@@ -31,6 +31,7 @@ const analysisSchema = new mongoose.Schema(
       enum:     ['ats_analysis', 'jd_match', 'cover_letter'],
       required: true
     },
+    resumeHash: String,
 
     // ── ATS ANALYSIS FIELDS ───────────────────────────────
     atsScore:      Number,         // 0–100: how ATS-friendly the resume is
@@ -79,5 +80,7 @@ const analysisSchema = new mongoose.Schema(
 // When frontend fetches history for a resume, MongoDB can find it
 // quickly using this compound index instead of scanning all docs.
 analysisSchema.index({ resume: 1, user: 1, createdAt: -1 });
+analysisSchema.index({ user: 1, type: 1, createdAt: -1 });
+analysisSchema.index({ user: 1, resume: 1 });
 
 module.exports = mongoose.models.Analysis || mongoose.model('Analysis', analysisSchema);

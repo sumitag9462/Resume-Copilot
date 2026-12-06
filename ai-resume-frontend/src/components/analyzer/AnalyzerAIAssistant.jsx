@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import GlassCard from '../ui/GlassCard';
-import { Sparkles, Send, Bot } from 'lucide-react';
+import { Send, Bot } from 'lucide-react';
 
 export default function AnalyzerAIAssistant() {
   const [messages, setMessages] = useState([

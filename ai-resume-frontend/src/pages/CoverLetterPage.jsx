@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileText, ChevronDown, Sparkles, Building2, Tag, AlertCircle, CheckCircle, PenTool, ArrowRight, Lightbulb, Copy } from "lucide-react";
+import { FileText, ChevronDown, Building2, Tag, AlertCircle, CheckCircle, PenTool, Copy } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout";
 import ArenaWorkspace from "../components/ui/ArenaWorkspace";
 import { getAllResumes } from "../api/resumeApi";
@@ -106,7 +106,11 @@ const CoverLetterPage = () => {
     });
   };
 
+  const confirmDraft = () =>
+    window.confirm('Have you checked every achievement, employer, credential and quantity against your own experience before exporting this draft?');
+
   const copyToClipboard = (text) => {
+    if (!confirmDraft()) return;
     navigator.clipboard.writeText(text);
     toast.success("Cover letter copied to clipboard!");
   };
@@ -137,6 +141,7 @@ const CoverLetterPage = () => {
                 <FileText className="w-4 h-4" /> Final Document
              </h3>
              <button
+               type="button"
                onClick={() => copyToClipboard(letterText)}
                className="flex items-center gap-2 text-xs font-bold text-white bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-lg transition-colors border border-white/10"
              >
@@ -224,7 +229,7 @@ const CoverLetterPage = () => {
                 <div className="space-y-6 mb-8">
                   {/* Step 1: Resume */}
                   <div>
-                    <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                    <label htmlFor="cover-resume" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                       1. Base Resume
                     </label>
                     {loadingList ? (
@@ -239,6 +244,7 @@ const CoverLetterPage = () => {
                     ) : (
                       <div className="relative">
                         <select
+                          id="cover-resume"
                           value={selectedId}
                           onChange={(e) => setSelectedId(e.target.value)}
                           className="w-full h-[56px] appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 pr-10 text-[14px] text-white outline-none transition-all focus:border-accent-teal/50 focus:ring-1 focus:ring-accent-teal/50 cursor-pointer shadow-inner"
@@ -256,11 +262,12 @@ const CoverLetterPage = () => {
 
                   {/* Step 2: Company */}
                   <div>
-                    <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                    <label htmlFor="cover-company" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                       2. Target Company
                     </label>
                     <div className="relative">
                       <input
+                        id="cover-company"
                         type="text"
                         value={company}
                         onChange={(e) => setCompany(e.target.value)}
@@ -274,10 +281,11 @@ const CoverLetterPage = () => {
 
                   {/* Step 3: JD */}
                   <div>
-                    <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                    <label htmlFor="cover-jd" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                       3. Job Description
                     </label>
                     <textarea
+                      id="cover-jd"
                       value={jdText}
                       onChange={(e) => setJdText(e.target.value)}
                       placeholder="Paste the full JD here..."
@@ -286,11 +294,11 @@ const CoverLetterPage = () => {
                       required
                     />
                     <div className="mt-3 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider">
-                      <p className="text-slate-500">{jdText.length} chars</p>
-                      {jdText.length > 0 && jdText.length < MIN_JD_LENGTH && (
+                      <p className="text-slate-500">{jdText.trim().length} chars</p>
+                      {jdText.trim().length > 0 && jdText.trim().length < MIN_JD_LENGTH && (
                         <p className="text-amber-500">{jdCharsLeft} more needed</p>
                       )}
-                      {jdText.length >= MIN_JD_LENGTH && (
+                      {jdText.trim().length >= MIN_JD_LENGTH && (
                         <p className="flex items-center gap-1 text-emerald-400"><CheckCircle className="h-3.5 w-3.5" /> Ready</p>
                       )}
                     </div>

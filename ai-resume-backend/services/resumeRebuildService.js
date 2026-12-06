@@ -1,5 +1,5 @@
-const { generateContentWithFallback } = require("./aiHelper");
-const { extractAndCleanJSON } = require("./aiHelper");
+const { generateContentWithFallback, extractAndCleanJSON } = require("./aiHelper");
+const { validateFeatureOutput } = require("./OutputValidator");
 
 
 
@@ -84,29 +84,26 @@ Schema:
   try {
     parsed = JSON.parse(cleaned);
   } catch (err) {
-    if (process.env.NODE_ENV !== 'test') {
-
-    }
-    throw new Error("AI returned invalid JSON. Please try again.");
+    throw Object.assign(new Error("AI returned invalid JSON. Please try again."), { statusCode: 502 });
   }
 
-  // Ensure required fields exist
-  if (!parsed.improvedResume) {
-    throw new Error("AI response missing rebuilt resume content.");
-  }
-  if (!parsed.changes || !Array.isArray(parsed.changes)) {
-    parsed.changes = [];
-  }
-
-  if (isTruncated) {
-    parsed.isTruncated = true;
-    parsed.truncationNotice = truncationNotice;
-  } else {
-    parsed.isTruncated = false;
+  const validation = validateFeatureOutput('resume_rebuilder', parsed, {
+    resumeText: processedResumeText,
+    ...(isTruncated ? { truncationNotice } : {})
+  });
+  if (!validation.valid) {
+    throw Object.assign(new Error(`Output validation failed: ${validation.error}`), { statusCode: 502 });
   }
 
-  parsed.improvedResume = require('./groundClaims').groundClaims(processedResumeText, parsed.improvedResume);
-  return parsed;
+  const sanitized = {
+    ...validation.sanitizedOutput,
+    isTruncated: Boolean(isTruncated)
+  };
+  if (!isTruncated) {
+    delete sanitized.truncationNotice;
+  }
+
+  return sanitized;
 };
 
 module.exports = {

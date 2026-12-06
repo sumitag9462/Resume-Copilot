@@ -4,10 +4,11 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import toast from 'react-hot-toast';
 import {
-  Send, Square, Mic, MicOff, Paperclip, Command,
+  Send, Square, Mic, MicOff, Command,
   Wand2, FileText, Target, Mail, Briefcase, DollarSign,
-  Map, Linkedin, GitBranch, BookOpen
+  Map, Linkedin
 } from 'lucide-react';
 
 const SLASH_MENU = [
@@ -89,7 +90,7 @@ export default function InputComposer({ onSend, onStop, isStreaming, disabled })
   // Voice input
   const toggleVoice = useCallback(() => {
     if (!('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
-      alert('Voice input is not supported in this browser. Try Chrome.');
+      toast.error('Voice input is not supported in this browser.');
       return;
     }
     if (isListening) {
@@ -179,10 +180,11 @@ export default function InputComposer({ onSend, onStop, isStreaming, disabled })
         {/* Textarea */}
         <textarea
           ref={textareaRef}
+          aria-label="Message Resume Copilot"
           value={value}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          placeholder={isListening ? '🎙️ Listening...' : 'Ask anything about your career... (type / for commands)'}
+          placeholder={isListening ? 'Listening...' : 'Ask anything about your career... (type / for commands)'}
           disabled={disabled && !isStreaming}
           rows={1}
           className="flex-1 resize-none bg-transparent text-sm text-text-primary placeholder:text-text-muted
@@ -195,6 +197,8 @@ export default function InputComposer({ onSend, onStop, isStreaming, disabled })
         <div className="flex items-center gap-1 pb-0.5 shrink-0">
           {/* Voice button */}
           <motion.button
+            type="button"
+            aria-label={isListening ? 'Stop voice input' : 'Voice input'}
             onClick={toggleVoice}
             className={`p-1.5 rounded-lg transition-all duration-200 ${
               isListening
@@ -215,6 +219,8 @@ export default function InputComposer({ onSend, onStop, isStreaming, disabled })
           {/* Stop or Send */}
           {isStreaming ? (
             <motion.button
+              type="button"
+              aria-label="Stop response"
               onClick={onStop}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12]
                          text-text-secondary text-xs font-medium transition-all duration-200"
@@ -227,6 +233,8 @@ export default function InputComposer({ onSend, onStop, isStreaming, disabled })
             </motion.button>
           ) : (
             <motion.button
+              type="button"
+              aria-label="Send message"
               onClick={handleSend}
               disabled={!canSend}
               className="p-1.5 rounded-xl transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed"
@@ -244,7 +252,7 @@ export default function InputComposer({ onSend, onStop, isStreaming, disabled })
       </div>
 
       {/* Hint text */}
-      <p className="text-center text-xs text-text-muted mt-2 opacity-60">
+      <p className="text-center text-xs text-slate-400 mt-2">
         Press <kbd className="px-1 py-0.5 rounded bg-white/[0.06] font-mono text-[10px]">Enter</kbd> to send
         · <kbd className="px-1 py-0.5 rounded bg-white/[0.06] font-mono text-[10px]">Shift+Enter</kbd> for new line
         · Type <span className="text-accent-violet-light">/</span> for commands

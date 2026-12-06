@@ -1,0 +1,21 @@
+name: Isolated QA
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci && (cd ai-resume-backend && npm ci) && (cd ai-resume-frontend && npm ci)
+      - run: npm test --prefix ai-resume-backend
+      - run: npm test --prefix ai-resume-frontend && npm run lint --prefix ai-resume-frontend && npm run build --prefix ai-resume-frontend
+      - run: npm audit --prefix ai-resume-backend --omit=dev && npm audit --prefix ai-resume-frontend --omit=dev
+      - run: npx --no-install playwright-core install --with-deps chromium
+      - run: node qa/browser.cjs
+      - name: Check runtime upload tracking
+        run: test -z "$(git ls-files -- 'uploads/**' 'ai-resume-backend/uploads/**' ':!**/.gitkeep')"

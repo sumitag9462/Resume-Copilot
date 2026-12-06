@@ -1,6 +1,5 @@
-import React from 'react';
 import { motion } from 'framer-motion';
-import { FolderOpen, Briefcase, FileText, PlusCircle } from 'lucide-react';
+import { Briefcase, FileText, PlusCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export function EmptyState({ icon: Icon, title, description, actionText, actionLink, actionIcon: ActionIcon = PlusCircle, color = "violet" }) {

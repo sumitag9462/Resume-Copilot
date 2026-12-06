@@ -1,6 +1,6 @@
 import React from 'react';
 import GlassCard from '../ui/GlassCard';
-import { Route, Check, ArrowRight, Wand2 } from 'lucide-react';
+import { Route, Check, Wand2 } from 'lucide-react';
 
 export default function ImprovementRoadmap({ roadmap = [] }) {
   // Mock data

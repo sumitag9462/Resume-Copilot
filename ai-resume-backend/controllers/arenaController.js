@@ -4,34 +4,60 @@
 // scoring engine ratings, and DB logging for all 16 AI features.
 
 const crypto = require("crypto");
+const mongoose = require("mongoose");
 const ArenaHistory = require("../models/ArenaHistory");
 const Resume = require("../models/Resume");
+const { FEATURES } = require("../config/features");
+const { MODELS } = require("../config/models");
 const { executeArenaRun } = require("../services/ComparisonEngine");
 const { validateInputs } = require("../services/ValidationEngine");
-const { isSafeString, safeTrim } = require("../utils/validationHelper");
+const { isSafeString } = require("../utils/validationHelper");
 
 // Active in-flight execution promises for request coalescing / deduplication (A20)
 const ActiveRuns = require('../services/activeRuns');
 const inFlightRuns = new ActiveRuns();
 
+const canonicalize = (value) => {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === 'object') {
+    return Object.keys(value).sort().reduce((acc, k) => {
+      acc[k] = canonicalize(value[k]);
+      return acc;
+    }, {});
+  }
+  return value;
+};
+
 /**
  * Deterministic cache key generator (A27)
  */
-const computeCacheKey = (feature, inputs, model = "auto", compareMode = false) => {
+const computeCacheKey = (feature, inputs = {}, model = "auto", compareMode = false) => {
   const normalizedInputs = {};
   const keys = Object.keys(inputs || {}).sort();
   for (const k of keys) {
     if (k !== 'resumeText' && k !== 'resumeTextA' && k !== 'resumeTextB') {
-      normalizedInputs[k] = inputs[k];
+      normalizedInputs[k] = canonicalize(inputs[k]);
     }
   }
   for (const key of ['resumeText', 'resumeTextA', 'resumeTextB']) {
-    if (typeof inputs[key] === 'string') normalizedInputs[key + 'Hash'] = crypto.createHash('sha256').update(inputs[key]).digest('hex');
+    if (typeof inputs[key] === 'string') {
+      normalizedInputs[key + 'Hash'] = crypto.createHash('sha256').update(inputs[key]).digest('hex');
+    }
   }
+  const featConfig = FEATURES[feature];
+  const resolvedModel = model === 'auto' ? (featConfig?.autoModel || model) : model;
+  const promptHash = typeof featConfig?.buildPrompt === 'function'
+    ? crypto.createHash('sha256').update(featConfig.buildPrompt(inputs || {})).digest('hex')
+    : null;
+
   const payload = JSON.stringify({
-    promptVersion: 3, schemaVersion: 3, modelConfig: require('../config/models').MODELS,
+    promptVersion: 4,
+    schemaVersion: 4,
+    modelConfig: MODELS,
     feature,
     model,
+    resolvedModel,
+    promptHash,
     compareMode: Boolean(compareMode),
     inputs: normalizedInputs
   });
@@ -43,8 +69,13 @@ const computeCacheKey = (feature, inputs, model = "auto", compareMode = false) =
  * Helper to retrieve a resume and assert user ownership.
  */
 const resolveResumeText = async (resumeId, userId) => {
+  if (!mongoose.Types.ObjectId.isValid(resumeId)) {
+    const error = new Error("Invalid resumeId format");
+    error.statusCode = 400;
+    throw error;
+  }
   const resume = await Resume.findById(resumeId);
-  if (!resume) {
+  if (!resume || resume.deletionPending) {
     const error = new Error("Selected resume not found");
     error.statusCode = 404;
     throw error;
@@ -63,7 +94,7 @@ const resolveResumeText = async (resumeId, userId) => {
  */
 const runArena = async (req, res, next) => {
   try {
-    const { feature, inputs = {}, model = "auto", compareMode = false, forceRefresh = false } = req.body;
+    const { feature, inputs = {}, model = "auto", compareMode = false, forceRefresh = false } = req.body || {};
 
     if (!isSafeString(feature, 2, 60)) {
       return res.status(400).json({ success: false, message: "Parameter 'feature' must be a valid non-empty string." });
@@ -125,7 +156,7 @@ const runArena = async (req, res, next) => {
         createdAt: { $gte: last24h }
       }).sort({ createdAt: -1 });
 
-      if (match && !match.results.every(r => r.error)) {
+      if (match && !match.results.some(r => r.error)) {
         return res.status(200).json({
           success: true,
           fromCache: true,
@@ -155,10 +186,12 @@ const runArena = async (req, res, next) => {
         throw err;
       }
 
+      const sourceResumes = [...new Set([inputs.resumeId, inputs.resumeIdA, inputs.resumeIdB].filter(Boolean))];
       const historyRecord = await ArenaHistory.create({
         userId: req.user._id,
         feature,
         input: inputs, // Save pristine inputs
+        sourceResumes,
         cacheKey,
         selectedModel: model,
         compareMode,
@@ -204,7 +237,9 @@ const runArena = async (req, res, next) => {
     if (process.env.NODE_ENV !== 'test') {
       console.error("[Arena Controller] Run error:", error.message);
     }
-    if (error.statusCode === 400) return res.status(400).json({ success: false, message: error.message });
+    if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     next(error);
   }
 };
@@ -218,8 +253,15 @@ const getArenaHistory = async (req, res, next) => {
     const { feature } = req.query;
     const filter = { userId: req.user._id };
 
-    if (feature) {
-      filter.feature = feature;
+    if (Object.keys(req.query).some(k => k.startsWith('feature['))) {
+      return res.status(400).json({ success: false, message: "Invalid 'feature' query parameter." });
+    }
+
+    if (feature !== undefined) {
+      if (typeof feature !== 'string' || !feature.trim()) {
+        return res.status(400).json({ success: false, message: "Invalid 'feature' query parameter." });
+      }
+      filter.feature = feature.trim();
     }
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -252,6 +294,9 @@ const getArenaHistory = async (req, res, next) => {
  */
 const deleteArenaHistory = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid record ID" });
+    }
     const record = await ArenaHistory.findById(req.params.id);
     if (!record) {
       return res.status(404).json({ success: false, message: "Arena record not found" });

@@ -5,11 +5,10 @@ const ScoreRing = ({
   size = 120, 
   label = 'Score',
   sublabel = '',
-  color = '#7C6FF7'
+  color: _color = '#7C6FF7'
 }) => {
   const radius = (size - 12) / 2
   const circumference = 2 * Math.PI * radius
-  const offset = circumference - (score / 100) * circumference
   
   const [animatedScore, setAnimatedScore] = useState(0)
   const [animatedOffset, setAnimatedOffset] = useState(circumference)

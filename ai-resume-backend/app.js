@@ -7,7 +7,7 @@ const helmet  = require('helmet');
 const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 
-if (process.env.NODE_ENV !== 'test') dotenv.config();
+if (process.env.NODE_ENV !== 'test' && !process.env.JEST_WORKER_ID) dotenv.config({ quiet: true });
 
 const authRoutes            = require('./routes/authRoutes');
 const resumeRoutes          = require('./routes/resumeRoutes');
@@ -27,34 +27,55 @@ const app = express();
 app.use((req, res, next) => {
   req.requestId = require('node:crypto').randomUUID();
   res.setHeader('X-Request-Id', req.requestId);
-  if (process.env.REQUEST_LOGS === 'true') {
-    const started = Date.now();
-    res.on('finish', () => console.info(JSON.stringify({ requestId: req.requestId, method: req.method,
-      status: res.statusCode, durationMs: Date.now() - started })));
-  }
+  const started = Date.now();
+  res.on('finish', () => {
+    const durationMs = Date.now() - started;
+    if (process.env.REQUEST_LOGS === 'true' || (process.env.NODE_ENV !== 'test' && (res.statusCode >= 500 || durationMs >= 2000))) {
+      console.info(JSON.stringify({
+        requestId: req.requestId,
+        method: req.method,
+        path: (req.originalUrl || '').split('?')[0],
+        status: res.statusCode,
+        durationMs
+      }));
+    }
+  });
   next();
 });
 
 // Trust proxy for rate limiter behind reverse proxies (Render)
 app.set('trust proxy', 1);
 
-const allowedOrigins = [
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-  "http://localhost:5001",
-  "http://127.0.0.1:5001",
-  "http://localhost:3000",
-  process.env.CLIENT_URL,
-  "https://resume-copilot-beta.vercel.app",
-  "https://resume-copilot-1.onrender.com"
-].filter(Boolean);
+const normalizeOrigin = (val) => String(val || '').trim().replace(/\/+$/, '');
+const envOrigins = [process.env.CLIENT_URL, process.env.CORS_ORIGINS]
+  .filter(Boolean)
+  .flatMap((v) => String(v).split(','))
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+const devOrigins = process.env.NODE_ENV === 'production'
+  ? []
+  : [
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      'http://localhost:5001',
+      'http://127.0.0.1:5001',
+      'http://localhost:3000'
+    ];
+
+const allowedOrigins = [...new Set([
+  ...devOrigins,
+  ...envOrigins,
+  'https://resume-copilot-beta.vercel.app',
+  'https://resume-copilot-1.onrender.com'
+])];
 
 app.use(cors({
   origin: function (origin, callback) {
     // Allow requests with no origin (like mobile apps, curl, or server-to-server)
     if (!origin) return callback(null, true);
-    
-    if (allowedOrigins.includes(origin)) {
+    const normalized = normalizeOrigin(origin);
+    if (allowedOrigins.includes(normalized)) {
       callback(null, true);
     } else {
       callback(new Error('CORS policy: Not allowed by CORS origin whitelist'));
@@ -73,7 +94,7 @@ const apiLimiter = rateLimit({
   message: { message: 'Too many requests from this IP, please try again after 15 minutes' },
   standardHeaders: true,
   legacyHeaders: false,
-  skip: () => process.env.NODE_ENV === 'test'
+  skip: (req) => process.env.NODE_ENV === 'test' || req.path === '/health' || req.path === '/readiness'
 });
 app.use('/api/', apiLimiter);
 

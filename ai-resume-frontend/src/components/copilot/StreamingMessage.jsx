@@ -3,10 +3,10 @@
 // AI messages support streaming text + structured markdown rendering.
 // Hover reveals action buttons: Copy, Bookmark, Regenerate, Speak, Like, Dislike.
 
-import { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState } from 'react';
+import { motion } from 'framer-motion';
 import {
-  Copy, Bookmark, RefreshCw, Volume2, ThumbsUp, ThumbsDown,
+  Copy, RefreshCw, Volume2,
   Check, User, Sparkles
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
@@ -55,12 +55,15 @@ const markdownComponents = {
 
 const ActionButton = ({ icon: Icon, label, onClick, active }) => (
   <button
+    type="button"
+    aria-label={label}
+    aria-pressed={active || undefined}
     onClick={onClick}
     title={label}
     className={`p-1.5 rounded-lg transition-all duration-150 ${
       active
         ? 'bg-accent-violet/20 text-accent-violet'
-        : 'text-text-muted hover:text-text-secondary hover:bg-white/[0.06]'
+        : 'text-text-muted hover:text-text-secondary hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-accent-violet'
     }`}
   >
     <Icon className="w-3.5 h-3.5" />
@@ -68,11 +71,7 @@ const ActionButton = ({ icon: Icon, label, onClick, active }) => (
 );
 
 export default function StreamingMessage({ message, isStreaming, onRegenerate }) {
-  const [hovered, setHovered] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [liked, setLiked] = useState(false);
-  const [disliked, setDisliked] = useState(false);
-  const [bookmarked, setBookmarked] = useState(false);
   const isUser = message.role === 'user';
 
   const handleCopy = () => {
@@ -120,12 +119,10 @@ export default function StreamingMessage({ message, isStreaming, onRegenerate })
   // AI message
   return (
     <motion.div
-      className="flex items-start gap-2.5 mb-5"
+      className="group flex items-start gap-2.5 mb-5"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 280, damping: 26 }}
-      onHoverStart={() => setHovered(true)}
-      onHoverEnd={() => setHovered(false)}
     >
       {/* AI Avatar */}
       <div
@@ -169,26 +166,14 @@ export default function StreamingMessage({ message, isStreaming, onRegenerate })
           </div>
         </div>
 
-        {/* Action buttons — appear on hover */}
-        <AnimatePresence>
-          {hovered && !isStreaming && (
-            <motion.div
-              className="flex items-center gap-0.5 mt-1.5 ml-1"
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.15 }}
-            >
-              <ActionButton icon={copied ? Check : Copy} label="Copy" onClick={handleCopy} active={copied} />
-              <ActionButton icon={Bookmark} label="Bookmark" onClick={() => setBookmarked(!bookmarked)} active={bookmarked} />
-              <ActionButton icon={RefreshCw} label="Regenerate" onClick={onRegenerate} />
-              <ActionButton icon={Volume2} label="Speak" onClick={handleSpeak} />
-              <div className="w-px h-3.5 bg-white/[0.08] mx-0.5" />
-              <ActionButton icon={ThumbsUp} label="Good response" onClick={() => { setLiked(!liked); setDisliked(false); }} active={liked} />
-              <ActionButton icon={ThumbsDown} label="Bad response" onClick={() => { setDisliked(!disliked); setLiked(false); }} active={disliked} />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* Action buttons — keyboard and touch accessible */}
+        {!isStreaming && (
+          <div className="flex items-center gap-0.5 mt-1.5 ml-1 opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+            <ActionButton icon={copied ? Check : Copy} label="Copy message" onClick={handleCopy} active={copied} />
+            <ActionButton icon={RefreshCw} label="Regenerate response" onClick={onRegenerate} />
+            <ActionButton icon={Volume2} label="Read aloud" onClick={handleSpeak} />
+          </div>
+        )}
       </div>
     </motion.div>
   );

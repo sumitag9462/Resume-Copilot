@@ -87,6 +87,9 @@ const OutreachPage = () => {
   };
 
   const copyToClipboard = (text, section) => {
+    if (!window.confirm('Have you checked every achievement, employer, credential and quantity against your own experience before copying this draft?')) {
+      return;
+    }
     navigator.clipboard.writeText(text);
     setCopiedSection(section);
     toast.success('Copied to clipboard!');
@@ -146,12 +149,13 @@ const OutreachPage = () => {
                 <div className="space-y-6 mb-8">
                   {/* Target Role */}
                   <div>
-                    <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                    <label htmlFor="outreach-role" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                       1. Target Role
                     </label>
                     <div className="relative group">
                       <Briefcase className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500 transition-colors group-focus-within:text-emerald-400" />
                       <input
+                        id="outreach-role"
                         type="text"
                         className="w-full h-[56px] rounded-2xl border border-white/10 bg-white/5 pl-12 pr-4 text-[14px] text-white outline-none transition-all focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/50 shadow-inner"
                         placeholder="e.g. Senior Frontend Engineer"
@@ -164,12 +168,13 @@ const OutreachPage = () => {
 
                   {/* Target Company */}
                   <div>
-                    <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                    <label htmlFor="outreach-company" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                       2. Target Company
                     </label>
                     <div className="relative group">
                       <Building className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500 transition-colors group-focus-within:text-emerald-400" />
                       <input
+                        id="outreach-company"
                         type="text"
                         className="w-full h-[56px] rounded-2xl border border-white/10 bg-white/5 pl-12 pr-4 text-[14px] text-white outline-none transition-all focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/50 shadow-inner"
                         placeholder="e.g. Stripe, Google..."
@@ -182,7 +187,7 @@ const OutreachPage = () => {
 
                   {/* Base Resume */}
                   <div>
-                    <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                    <label htmlFor="outreach-resume" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                       3. Select Base Profile
                     </label>
                     {loadingResumes ? (
@@ -197,6 +202,7 @@ const OutreachPage = () => {
                     ) : (
                       <div className="relative">
                         <select
+                          id="outreach-resume"
                           value={selectedResumeId}
                           onChange={(e) => setSelectedResumeId(e.target.value)}
                           className="w-full h-[56px] appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 pr-10 text-[14px] text-white outline-none transition-all focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/50 cursor-pointer shadow-inner"
@@ -291,6 +297,14 @@ const OutreachPage = () => {
                 </motion.div>
               ) : result ? (
                 <motion.div key="results" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-8 w-full">
+                  <p role="note" className="text-xs text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-2.5">
+                    Draft for review. Confirm employers, qualifications and achievements against your own records before copying or sending.
+                  </p>
+                  {result.truncationNotice && (
+                    <p role="status" className="text-xs text-slate-300 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5">
+                      {result.truncationNotice}
+                    </p>
+                  )}
                   
                   {/* Email Draft */}
                   <GlassCard className="p-0 overflow-hidden border border-white/10 relative group hover:border-emerald-500/30 transition-colors">
@@ -306,7 +320,9 @@ const OutreachPage = () => {
                            <span className="font-bold text-white text-sm">{result.emailSubject}</span>
                         </div>
                       </div>
-                      <button 
+                      <button
+                        type="button"
+                        aria-label="Copy Email Draft"
                         onClick={() => copyToClipboard(result.emailSubject + '\n\n' + result.emailBody, 'email')}
                         className="flex items-center justify-center rounded-lg p-2.5 text-slate-400 transition-colors bg-white/5 hover:bg-white/10 hover:text-white border border-white/10"
                         title="Copy Email"
@@ -333,7 +349,9 @@ const OutreachPage = () => {
                            <span className="font-bold text-white text-sm">Direct Message</span>
                         </div>
                       </div>
-                      <button 
+                      <button
+                        type="button"
+                        aria-label="Copy LinkedIn Message"
                         onClick={() => copyToClipboard(result.linkedinMessage, 'linkedin')}
                         className="flex items-center justify-center rounded-lg p-2.5 text-slate-400 transition-colors bg-white/5 hover:bg-white/10 hover:text-white border border-white/10"
                         title="Copy LinkedIn Message"

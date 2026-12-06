@@ -1,9 +1,12 @@
-const { generateContentWithFallback } = require("./aiHelper");
+const { generateContentWithFallback, extractAndCleanJSON } = require("./aiHelper");
+const { prepareRebuild } = require("./rebuildInput");
 
 const analyzeWeakLanguage = async (resumeText) => {
   if (!resumeText || typeof resumeText !== "string") {
     throw new Error("Resume text is required");
   }
+
+  const prepared = prepareRebuild(resumeText);
 
   const prompt = `Analyze this resume text.
 
@@ -14,7 +17,7 @@ Find:
 * low impact bullets
 
 Resume Text:
-"${resumeText.substring(0, 3000)}"
+"${prepared.text}"
 
 Return ONLY a valid JSON object with this exact structure (no markdown, no explanation):
 {
@@ -39,8 +42,7 @@ Return ONLY a valid JSON object with this exact structure (no markdown, no expla
   });
 
   const raw = result.response.text().trim();
-  const match = raw.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-  const cleaned = match ? match[0] : raw.trim();
+  const cleaned = extractAndCleanJSON(raw);
 
   let parsed;
   try {
@@ -49,11 +51,30 @@ Return ONLY a valid JSON object with this exact structure (no markdown, no expla
     throw new Error("AI returned invalid JSON. Try again.");
   }
 
-  if (!parsed.weakPhrases) {
-    throw new Error("AI response missing required fields.");
+  if (!parsed || !Array.isArray(parsed.weakPhrases)) {
+    throw Object.assign(new Error("AI response missing required fields."), { statusCode: 502 });
   }
 
-  return parsed;
+  const validPhrases = parsed.weakPhrases
+    .filter(p => p && typeof p.original === 'string' && p.original.trim() && typeof p.reason === 'string' && p.reason.trim() && typeof p.improved === 'string' && p.improved.trim())
+    .map(p => ({ original: p.original.trim(), reason: p.reason.trim(), improved: p.improved.trim() }));
+
+  if (parsed.weakPhrases.length > 0 && validPhrases.length !== parsed.weakPhrases.length) {
+    throw Object.assign(new Error("AI returned malformed weak phrase entries."), { statusCode: 502 });
+  }
+
+  const scoreImprovement = typeof parsed.scoreImprovement === 'number' && Number.isFinite(parsed.scoreImprovement)
+    ? Math.min(100, Math.max(0, Math.round(parsed.scoreImprovement)))
+    : 0;
+
+  return {
+    scoreImprovement,
+    weakPhrases: validPhrases,
+    recommendations: Array.isArray(parsed.recommendations)
+      ? parsed.recommendations.filter(r => typeof r === 'string' && r.trim()).map(r => r.trim())
+      : [],
+    ...(prepared.isTruncated ? { isTruncated: true, truncationNotice: prepared.truncationNotice } : {})
+  };
 };
 
 module.exports = { analyzeWeakLanguage };

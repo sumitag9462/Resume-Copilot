@@ -27,11 +27,11 @@ const PROMPTS = [
 
 const container = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.05, delayChildren: 0.4 } },
+  show: { transition: { staggerChildren: 0.015, delayChildren: 0 } },
 };
 const chip = {
-  hidden: { opacity: 0, y: 16, scale: 0.95 },
-  show: { opacity: 1, y: 0, scale: 1, transition: { type: 'spring', stiffness: 300, damping: 24 } },
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.15 } },
 };
 
 export default function EmptyState({ onPrompt }) {
@@ -121,10 +121,10 @@ export default function EmptyState({ onPrompt }) {
         <span className="gradient-text">Your AI Career Copilot</span>
       </motion.h1>
       <motion.p
-        className="text-text-secondary text-center text-sm max-w-md leading-relaxed mb-10"
-        initial={{ opacity: 0, y: 10 }}
+        className="text-slate-300 text-center text-sm max-w-md leading-relaxed mb-10"
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3, duration: 0.5 }}
+        transition={{ delay: 0.05, duration: 0.25 }}
       >
         Ask anything about resumes, ATS, interviews, jobs, LinkedIn, GitHub, career growth, or salary negotiation.
       </motion.p>
@@ -154,7 +154,7 @@ export default function EmptyState({ onPrompt }) {
                             group-hover:bg-accent-violet/20 transition-colors duration-200">
               <p.icon className="w-3.5 h-3.5 text-accent-violet-light" strokeWidth={1.8} />
             </div>
-            <span className="text-xs font-medium text-text-secondary group-hover:text-text-primary transition-colors duration-200 leading-tight">
+            <span className="text-xs font-medium text-slate-200 group-hover:text-white transition-colors duration-200 leading-tight">
               {p.label}
             </span>
           </motion.button>

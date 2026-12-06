@@ -33,11 +33,8 @@ const sendEmail = async ({ to, subject, text, html }) => {
   const transporter = createTransporter();
 
   if (!transporter) {
-    console.warn('[sendEmail] SMTP not configured. Skipping email delivery.');
-    console.warn(`To: ${to}`);
-    console.warn(`Subject: ${subject}`);
-    console.warn(text);
-    return;
+    if (process.env.NODE_ENV === 'test') return;
+    throw new Error('SMTP is not configured. Cannot deliver email.');
   }
 
   const from = process.env.EMAIL_FROM || process.env.EMAIL_USER;

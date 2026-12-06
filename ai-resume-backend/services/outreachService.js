@@ -1,4 +1,7 @@
 // GoogleGenerativeAI imported within aiHelper if needed.
+const { generateContentWithFallback, extractAndCleanJSON } = require('./aiHelper');
+const { prepareBoundedText } = require('./rebuildInput');
+const { validateFeatureOutput } = require('./OutputValidator');
 
 /**
  * Service to generate cold emails and LinkedIn messages using Gemini AI
@@ -7,6 +10,9 @@ class OutreachService {
   async generateOutreachContent(user, data) {
     try {
       const { targetRole, companyName, tone = 'professional', resumeText } = data;
+      const prepared = typeof resumeText === 'string' && resumeText.trim()
+        ? prepareBoundedText(resumeText, { label: 'Resume' })
+        : { text: 'No resume provided.', isTruncated: false, truncationNotice: null };
 
       const prompt = `
         You are an expert career coach and networking strategist.
@@ -19,7 +25,7 @@ class OutreachService {
 
         Candidate Resume:
         """
-        ${resumeText || 'No resume provided.'}
+        ${prepared.text}
         """
 
         Please provide:
@@ -35,18 +41,26 @@ class OutreachService {
         - linkedinMessage
       `;
 
-      const { generateContentWithFallback } = require('./aiHelper');
-      
       const result = await generateContentWithFallback(prompt);
       const responseText = result.response.text();
-      
-      const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-      const jsonStr = match ? match[0] : responseText.trim();
+      const cleaned = extractAndCleanJSON(responseText);
+      const parsed = JSON.parse(cleaned);
 
-      return JSON.parse(jsonStr);
+      const validation = validateFeatureOutput('outreach', parsed, { resumeText: prepared.text });
+      if (!validation.valid) {
+        throw Object.assign(new Error(`Outreach output validation failed: ${validation.error}`), { statusCode: 502 });
+      }
+
+      return {
+        ...validation.sanitizedOutput,
+        ...(prepared.isTruncated ? { isTruncated: true, truncationNotice: prepared.truncationNotice } : {})
+      };
     } catch (error) {
-      console.error('Outreach Generation Error:', error);
-      throw new Error('Failed to generate outreach content');
+      if (process.env.NODE_ENV !== 'test') {
+        console.error('Outreach Generation Error:', error.message);
+      }
+      if (error.statusCode) throw error;
+      throw Object.assign(new Error('Failed to generate outreach content'), { statusCode: 502 });
     }
   }
 }

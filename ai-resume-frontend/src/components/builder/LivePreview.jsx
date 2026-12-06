@@ -1,5 +1,5 @@
 import React from 'react';
-import { Maximize2, Minus, Plus, Search } from 'lucide-react';
+import { Maximize2, Minus, Plus } from 'lucide-react';
 
 export default function LivePreview({ resumeData }) {
   return (

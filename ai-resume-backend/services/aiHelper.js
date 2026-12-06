@@ -36,7 +36,7 @@ const generateContentWithFallback = async (prompt, generationConfig = {}) => {
           }
         });
 
-        const result = await model.generateContent(prompt);
+        const result = await model.generateContent(prompt, { timeout: 25000 });
         
         const candidate = result.response.candidates?.[0];
         if (candidate && candidate.finishReason !== "STOP") {
@@ -58,45 +58,42 @@ const generateContentWithFallback = async (prompt, generationConfig = {}) => {
           error.message?.includes("overloaded");
 
         if (isTemporary && attempt < maxRetries) {
-          console.warn(`[AI Helper] Temporary error on model ${modelName}: ${error.message}. Retrying in ${delayMs}ms...`);
+          console.warn(`[AI Helper] Temporary error on model ${modelName}: request failed. Retrying in ${delayMs}ms...`);
           await new Promise(resolve => setTimeout(resolve, delayMs));
           delayMs *= 2; // Exponential backoff
           continue;
         }
 
         // If not a temporary error or exhausted retries for this model, try next model in loop
-        console.warn(`[AI Helper] Model ${modelName} generation failed or quota exceeded: ${error.message}. Trying fallback...`);
+        console.warn(`[AI Helper] Model ${modelName} generation failed or quota exceeded: request failed. Trying fallback...`);
         break;
       }
     }
   }
 
-  console.error('[aiHelper] All models failed:', lastError?.message);
-  throw new Error(
+  if (process.env.NODE_ENV !== 'test') console.error('[aiHelper] All models failed:', lastError?.message);
+  throw Object.assign(new Error(
     "Our AI service is temporarily unavailable. " +
     "Please try again in a moment. We apologize for the inconvenience."
-  );
+  ), { statusCode: 503 });
 };
 
 /**
  * Extracts JSON from LLM output, stripping markdown formatting
  * and sanitizing any unescaped newlines within JSON strings.
  */
-const extractAndCleanJSON = (rawText) => {
-  const match = rawText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-  let cleaned = match ? match[0] : rawText.trim();
-  
+const escapeStringControlChars = (text) => {
   let inString = false;
   let isEscaped = false;
   let fixed = "";
-  
-  for (let i = 0; i < cleaned.length; i++) {
-    let char = cleaned[i];
-    
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+
     if (char === '"' && !isEscaped) {
       inString = !inString;
     }
-    
+
     if (char === '\\' && !isEscaped) {
       isEscaped = true;
     } else {
@@ -113,6 +110,91 @@ const extractAndCleanJSON = (rawText) => {
     }
   }
   return fixed;
+};
+
+const findBalancedJsonEnd = (text, startIndex) => {
+  const open = text[startIndex];
+  if (open !== '{' && open !== '[') return -1;
+  const stack = [open];
+  let inString = false;
+  let isEscaped = false;
+
+  for (let i = startIndex + 1; i < text.length; i++) {
+    const char = text[i];
+
+    if (inString) {
+      if (isEscaped) {
+        isEscaped = false;
+      } else if (char === '\\') {
+        isEscaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+    } else if (char === '{' || char === '[') {
+      stack.push(char);
+    } else if (char === '}' || char === ']') {
+      const top = stack[stack.length - 1];
+      if ((char === '}' && top === '{') || (char === ']' && top === '[')) {
+        stack.pop();
+        if (stack.length === 0) return i;
+      } else {
+        return -1;
+      }
+    }
+  }
+  return -1;
+};
+
+const extractBestJsonCandidate = (text) => {
+  let best = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch !== '{' && ch !== '[') continue;
+    const end = findBalancedJsonEnd(text, i);
+    if (end === -1) continue;
+    const slice = text.slice(i, end + 1);
+    const cleaned = escapeStringControlChars(slice);
+    try {
+      const parsed = JSON.parse(cleaned);
+      // Prefer objects and larger payloads over tiny bracketed prose such as [1]
+      const isObject = parsed !== null && !Array.isArray(parsed) && typeof parsed === 'object';
+      const bestIsObject = best && best.isObject;
+      if (
+        !best ||
+        (isObject && !bestIsObject) ||
+        (isObject === bestIsObject && cleaned.length > best.cleaned.length)
+      ) {
+        best = { cleaned, isObject };
+      }
+      i = end;
+    } catch {
+      // Unparseable slice (e.g. prose {role} wrapping JSON); keep scanning inside
+    }
+  }
+  return best ? best.cleaned : null;
+};
+
+const extractAndCleanJSON = (rawText) => {
+  if (typeof rawText !== 'string') return '';
+  const trimmed = rawText.trim();
+
+  const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let fenceMatch;
+  while ((fenceMatch = fenceRegex.exec(trimmed)) !== null) {
+    const candidate = extractBestJsonCandidate(fenceMatch[1]);
+    if (candidate !== null) return candidate;
+  }
+
+  const candidate = extractBestJsonCandidate(trimmed);
+  if (candidate !== null) return candidate;
+
+  const match = trimmed.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+  return escapeStringControlChars(match ? match[0] : trimmed);
 };
 
 module.exports = {

@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const { generateInterviewQuestions } = require("../services/interviewQuestionsService");
 const InterviewHistory = require("../models/InterviewHistory");
 const Resume = require("../models/Resume");
@@ -7,17 +8,28 @@ const Resume = require("../models/Resume");
 // @access  Private
 const generateQuestions = async (req, res) => {
   try {
-    const { resume, resumeId, jobDescription, difficulty = 'Mixed', category = 'Mixed' } = req.body;
-    if ((jobDescription !== undefined && typeof jobDescription !== 'string') || !['Mixed','Easy','Medium','Hard'].includes(difficulty) || !['Mixed','Technical','Behavioral','Project'].includes(category))
-      return res.status(400).json({ message: 'Invalid interview options.' });
-    const role = req.body.role || (jobDescription?.trim() ? 'Job description practice' : '');
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const { resume, resumeId, jobDescription, difficulty = 'Mixed', category = 'Mixed' } = body;
+    if ((jobDescription !== undefined && typeof jobDescription !== 'string') ||
+        (resume !== undefined && typeof resume !== 'string') ||
+        !['Mixed','Easy','Medium','Hard'].includes(difficulty) ||
+        !['Mixed','Technical','Behavioral','Project'].includes(category)) {
+      return res.status(400).json({ success: false, message: 'Invalid interview options.' });
+    }
+    if (body.role !== undefined && typeof body.role !== 'string') {
+      return res.status(400).json({ success: false, message: 'Invalid role format.' });
+    }
+    const role = body.role || (jobDescription?.trim() ? 'Job description practice' : '');
 
     let resumeText = resume;
 
     // Resolve resumeId if provided
-    if (resumeId) {
+    if (resumeId !== undefined && resumeId !== null && resumeId !== '') {
+      if (typeof resumeId !== 'string' || !mongoose.Types.ObjectId.isValid(resumeId)) {
+        return res.status(400).json({ success: false, message: "Invalid resumeId format." });
+      }
       const foundResume = await Resume.findById(resumeId);
-      if (!foundResume) {
+      if (!foundResume || foundResume.deletionPending) {
         return res.status(404).json({ success: false, message: "Selected resume not found." });
       }
       if (foundResume.user.toString() !== req.user._id.toString()) {
@@ -60,11 +72,16 @@ const generateQuestions = async (req, res) => {
       matchPercentage: history.matchPercentage,
       strongSkills: history.strongSkills,
       weakSkills: history.weakSkills,
-      questions: history.questions
+      questions: history.questions,
+      ...(aiResponse.isTruncated ? { isTruncated: true, truncationNotice: aiResponse.truncationNotice } : {})
     });
   } catch (error) {
-    console.error("Generate interview questions error:", error.message);
-    return res.status(500).json({ success: false, message: error.message || "Failed to generate questions." });
+    if (process.env.NODE_ENV !== 'test') console.error("Generate interview questions error:", error.message);
+    const status = error.statusCode || (error.name === 'CastError' ? 400 : 500);
+    return res.status(status).json({
+      success: false,
+      message: status >= 500 && process.env.NODE_ENV === 'production' ? 'Failed to generate questions.' : (error.message || "Failed to generate questions.")
+    });
   }
 };
 
@@ -73,10 +90,10 @@ const generateQuestions = async (req, res) => {
 // @access  Private
 const regenerateQuestions = async (req, res) => {
   try {
-    const { historyId } = req.body;
+    const { historyId } = req.body || {};
 
-    if (!historyId) {
-      return res.status(400).json({ success: false, message: "History ID is required for regeneration." });
+    if (!historyId || typeof historyId !== 'string' || !mongoose.Types.ObjectId.isValid(historyId)) {
+      return res.status(400).json({ success: false, message: "Valid historyId is required for regeneration." });
     }
 
     const history = await InterviewHistory.findById(historyId);
@@ -88,8 +105,20 @@ const regenerateQuestions = async (req, res) => {
       return res.status(403).json({ success: false, message: "Unauthorized." });
     }
 
+    if (history.sourceResume) {
+      const source = await Resume.findById(history.sourceResume);
+      if (!source || source.deletionPending) {
+        await history.deleteOne();
+        return res.status(409).json({ success: false, message: "Source resume was removed." });
+      }
+    }
+
     // Call AI Generation Service with original details
     const aiResponse = await generateInterviewQuestions(history.resume, history.role, history.jobDescription, history);
+
+    if (history.sourceResume) {
+      await require('../services/resumeRetention').checkSources(history, [history.sourceResume], req.user._id);
+    }
 
     // Update existing record
     history.questions = aiResponse.questions || [];
@@ -105,11 +134,16 @@ const regenerateQuestions = async (req, res) => {
       matchPercentage: history.matchPercentage,
       strongSkills: history.strongSkills,
       weakSkills: history.weakSkills,
-      questions: history.questions
+      questions: history.questions,
+      ...(aiResponse.isTruncated ? { isTruncated: true, truncationNotice: aiResponse.truncationNotice } : {})
     });
   } catch (error) {
-    console.error("Regenerate interview questions error:", error.message);
-    return res.status(500).json({ success: false, message: error.message || "Failed to regenerate questions." });
+    if (process.env.NODE_ENV !== 'test') console.error("Regenerate interview questions error:", error.message);
+    const status = error.statusCode || (error.name === 'CastError' ? 400 : 500);
+    return res.status(status).json({
+      success: false,
+      message: status >= 500 && process.env.NODE_ENV === 'production' ? 'Failed to regenerate questions.' : (error.message || "Failed to regenerate questions.")
+    });
   }
 };
 
@@ -148,6 +182,9 @@ const getHistory = async (req, res) => {
 // @access  Private
 const deleteHistory = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid history record ID." });
+    }
     const history = await InterviewHistory.findById(req.params.id);
     if (!history) {
       return res.status(404).json({ success: false, message: "Interview history record not found." });
@@ -165,7 +202,8 @@ const deleteHistory = async (req, res) => {
     });
   } catch (error) {
     console.error("Delete history error:", error.message);
-    return res.status(500).json({ success: false, message: "Failed to delete history record." });
+    const status = error.statusCode || (error.name === 'CastError' ? 400 : 500);
+    return res.status(status).json({ success: false, message: "Failed to delete history record." });
   }
 };
 

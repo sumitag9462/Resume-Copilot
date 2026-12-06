@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Briefcase, ChevronDown, CheckCircle, XCircle, Target, Lightbulb, AlertCircle, ArrowRight, Activity, Code, Cpu } from "lucide-react";
+import { ChevronDown, CheckCircle, XCircle, Target, Lightbulb, AlertCircle, Activity, Code, Cpu } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout";
 import ArenaWorkspace from "../components/ui/ArenaWorkspace";
 import { getAllResumes } from "../api/resumeApi";
@@ -243,7 +243,7 @@ const JDMatchPage = () => {
 
                 {/* Step 1: Resume */}
                 <div className="mb-8">
-                  <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                  <label htmlFor="jdmatch-resume" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                     1. Base Resume
                   </label>
                   {loadingList ? (
@@ -258,6 +258,7 @@ const JDMatchPage = () => {
                   ) : (
                     <div className="relative">
                       <select
+                        id="jdmatch-resume"
                         value={selectedId}
                         onChange={(e) => setSelectedId(e.target.value)}
                         className="w-full h-[56px] appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 pr-10 text-[14px] text-white outline-none transition-all focus:border-[#8FB3FF]/50 focus:ring-1 focus:ring-[#8FB3FF]/50"
@@ -275,10 +276,11 @@ const JDMatchPage = () => {
 
                 {/* Step 2: JD Text */}
                 <div className="flex-1 flex flex-col mb-8">
-                  <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                  <label htmlFor="jdmatch-jd" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                     2. Job Description
                   </label>
                   <textarea
+                    id="jdmatch-jd"
                     value={jdText}
                     onChange={(e) => setJdText(e.target.value)}
                     placeholder="Paste the target JD here..."
@@ -286,11 +288,11 @@ const JDMatchPage = () => {
                     required
                   />
                   <div className="mt-3 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider">
-                    <p className="text-slate-500">{jdText.length} chars</p>
-                    {jdText.length > 0 && jdText.length < MIN_JD_LENGTH && (
+                    <p className="text-slate-500">{jdText.trim().length} chars</p>
+                    {jdText.trim().length > 0 && jdText.trim().length < MIN_JD_LENGTH && (
                       <p className="text-amber-500">{jdCharsLeft} more needed</p>
                     )}
-                    {jdText.length >= MIN_JD_LENGTH && (
+                    {jdText.trim().length >= MIN_JD_LENGTH && (
                       <p className="flex items-center gap-1 text-[#8FB3FF]"><CheckCircle className="h-3.5 w-3.5" /> Ready</p>
                     )}
                   </div>

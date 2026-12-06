@@ -16,9 +16,11 @@ export async function readChatStream(body, onText) {
         if (!data) continue;
         const event = JSON.parse(data);
         if (event.error) throw new Error(event.error);
+        if (typeof event.text === 'string' && event.text.length > 0) {
+          onText(event.text);
+        }
         if (event.done === true) return;
         if (typeof event.text !== 'string') throw new Error('Invalid stream event.');
-        onText(event.text);
       }
       if (done) throw new Error('Connection ended before the reply was complete.');
     }

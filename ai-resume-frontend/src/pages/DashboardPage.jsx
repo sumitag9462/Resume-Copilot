@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import toast from 'react-hot-toast';
+import apiClient from '../api/axiosConfig';
 import { 
   ArrowRight, 
   BrainCircuit, 
@@ -11,10 +11,7 @@ import {
   UploadCloud, 
   Target, 
   Files, 
-  Split, 
-  CheckCircle2,
-  Calendar,
-  Clock
+  Split
 } from 'lucide-react';
 import DashboardLayout from '../components/layout/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
@@ -25,19 +22,21 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [resumes, setResumes] = useState([]);
   const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [aiStatus, setAiStatus] = useState('checking');
 
   const firstName = user?.name ? user.name.split(' ')[0] : 'there';
 
   useEffect(() => {
     Promise.all([
       getAllResumes().then((d) => setResumes(d.resumes || [])),
-      getDashboardStats().then((d) => setStats(d.stats || null))
+      getDashboardStats().then((d) => setStats(d.stats || null)),
+      apiClient.get('/health').then((res) => {
+        setAiStatus(res.data?.services?.ai === 'configured' ? 'configured' : 'missing');
+      }).catch(() => setAiStatus('unavailable'))
     ])
       .catch((err) => {
         console.error('Failed to load dashboard data:', err);
-      })
-      .finally(() => setLoading(false));
+      });
   }, []);
 
   const formatDate = (dateStr) => {
@@ -95,7 +94,7 @@ export default function DashboardPage() {
               </div>
             </div>
             <p className="text-2xl font-bold font-display text-white">{resumes.length}</p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               {resumes.length > 0 ? `${resumes.length} active in workspace` : 'Upload your first resume'}
             </p>
           </div>
@@ -111,7 +110,7 @@ export default function DashboardPage() {
             <p className="text-2xl font-bold font-display text-white">
               {stats?.atsScore > 0 ? `${stats.atsScore}%` : (resumes.length > 0 ? 'Ready to Scan' : '—')}
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               {stats?.atsScore > 0 ? 'Highest evaluated score' : 'Run ATS Audit to calculate'}
             </p>
           </div>
@@ -127,7 +126,7 @@ export default function DashboardPage() {
             <p className="text-2xl font-bold font-display text-white">
               {stats?.totalCoverLetters || 0}
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               Custom tailored letters
             </p>
           </div>
@@ -141,11 +140,33 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <p className="text-2xl font-bold font-display text-white">Available in workspace</p>
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  aiStatus === 'configured'
+                    ? 'bg-emerald-400 animate-pulse'
+                    : aiStatus === 'missing'
+                      ? 'bg-amber-400'
+                      : aiStatus === 'unavailable'
+                        ? 'bg-rose-400'
+                        : 'bg-slate-400'
+                }`}
+              />
+              <p className="text-2xl font-bold font-display text-white">
+                {aiStatus === 'configured'
+                  ? 'Ready'
+                  : aiStatus === 'missing'
+                    ? 'AI Key Missing'
+                    : aiStatus === 'unavailable'
+                      ? 'Unavailable'
+                      : 'Checking...'}
+              </p>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Real-time career mentor
+            <p className="text-xs text-slate-400 mt-1">
+              {aiStatus === 'configured'
+                ? 'Provider health verified'
+                : aiStatus === 'missing'
+                  ? 'Configure GEMINI_API_KEY on server'
+                  : 'Real-time career mentor'}
             </p>
           </div>
         </div>
@@ -201,7 +222,7 @@ export default function DashboardPage() {
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-white truncate">{resume.originalName || resume.fileName || resume.filename || 'Untitled Resume'}</p>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
+                          <p className="text-[11px] text-slate-400 mt-0.5">
                             Uploaded {formatDate(resume.createdAt)}
                           </p>
                         </div>
@@ -351,7 +372,7 @@ export default function DashboardPage() {
               </Link>
             </div>
 
-            {/* Interview Prep Roadmap Card */}
+            {/* Interview Prep Card */}
             <div className="rounded-2xl border border-white/[0.06] bg-[#0E101A]/80 p-5 backdrop-blur-md">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-3">
@@ -359,22 +380,22 @@ export default function DashboardPage() {
                     <BrainCircuit className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-white font-display">Interview Simulator</h3>
-                    <p className="text-[11px] text-slate-500">Practice Q&A</p>
+                    <h3 className="text-sm font-bold text-white font-display">Interview Prep</h3>
+                    <p className="text-[11px] text-slate-400">Practice Q&amp;A</p>
                   </div>
                 </div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-accent-teal bg-accent-teal/10 px-2 py-0.5 rounded-full border border-accent-teal/20">
-                  Roadmap
+                  Live
                 </span>
               </div>
               <p className="text-xs text-slate-400 leading-relaxed mt-2">
-                Interactive voice & behavioral mock interview simulator (in active engineering for Phase 2).
+                Generate tailored technical, behavioral, and project questions from your résumé and target job description.
               </p>
               <Link
                 to="/interview-prep"
                 className="mt-3 text-xs font-semibold text-accent-violet hover:text-accent-teal transition-colors inline-flex items-center gap-1"
               >
-                View Roadmap & Architecture <ArrowRight className="w-3 h-3" />
+                Start Interview Prep <ArrowRight className="w-3 h-3" />
               </Link>
             </div>
 
@@ -386,7 +407,7 @@ export default function DashboardPage() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-white font-display">Resume Compare (A/B)</h3>
-                  <p className="text-[11px] text-slate-500">A/B Testing</p>
+                  <p className="text-[11px] text-slate-400">A/B Testing</p>
                 </div>
               </div>
               <p className="text-xs text-slate-400 leading-relaxed mt-2">

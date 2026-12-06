@@ -1,7 +1,7 @@
 import React from 'react';
 import GlassCard from '../ui/GlassCard';
 import ScoreRing from '../ui/ScoreRing';
-import { Target, MessageSquare, Zap, Activity } from 'lucide-react';
+import { Target, MessageSquare, Zap } from 'lucide-react';
 
 export default function PerformanceDashboard() {
   return (

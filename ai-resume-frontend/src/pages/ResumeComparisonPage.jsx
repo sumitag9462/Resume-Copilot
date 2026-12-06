@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { GitCompare, ChevronDown, AlertCircle, Award, Target, FileText, CheckCircle, ArrowRight, Activity, Zap, Sparkles } from "lucide-react";
+import { GitCompare, ChevronDown, AlertCircle, Award, Target, FileText, CheckCircle, Activity, Zap, Sparkles } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout";
 import ArenaWorkspace from "../components/ui/ArenaWorkspace";
 import { getAllResumes } from "../api/resumeApi";
@@ -206,11 +206,12 @@ const ResumeComparisonPage = () => {
                 ) : (
                   <div className="flex flex-col gap-6 mb-8 relative">
                     <div>
-                      <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-[#8FB3FF]">
+                      <label htmlFor="compare-resume-a" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-[#8FB3FF]">
                         Resume A
                       </label>
                       <div className="relative">
                         <select
+                          id="compare-resume-a"
                           value={selectedIdA}
                           onChange={(e) => setSelectedIdA(e.target.value)}
                           className="w-full h-[56px] appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 pr-10 text-[14px] text-white outline-none transition-all focus:border-[#8FB3FF]/50 focus:ring-1 focus:ring-[#8FB3FF]/50"
@@ -233,11 +234,12 @@ const ResumeComparisonPage = () => {
                     </div>
 
                     <div>
-                      <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-accent-teal mt-2">
+                      <label htmlFor="compare-resume-b" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-accent-teal mt-2">
                         Resume B
                       </label>
                       <div className="relative">
                         <select
+                          id="compare-resume-b"
                           value={selectedIdB}
                           onChange={(e) => setSelectedIdB(e.target.value)}
                           className="w-full h-[56px] appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 pr-10 text-[14px] text-white outline-none transition-all focus:border-accent-teal/50 focus:ring-1 focus:ring-accent-teal/50"

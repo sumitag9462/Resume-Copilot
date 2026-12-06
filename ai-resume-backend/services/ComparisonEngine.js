@@ -9,6 +9,22 @@ const { getRouteModel } = require("./ModelRouter");
 const { evaluateArenaRun } = require("./ScoringEngine");
 const { getGenAIInstance } = require("./KeyManager");
 
+const sleepWithSignal = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) {
+    return reject(signal.reason instanceof Error ? signal.reason : new Error('Operation aborted'));
+  }
+  let timer;
+  const onAbort = () => {
+    clearTimeout(timer);
+    reject(signal.reason instanceof Error ? signal.reason : new Error('Operation aborted'));
+  };
+  timer = setTimeout(() => {
+    signal?.removeEventListener?.('abort', onAbort);
+    resolve();
+  }, ms);
+  signal?.addEventListener?.('abort', onAbort, { once: true });
+});
+
 /**
  * Executes a prompt on a single Gemini model with timing and token usage.
  */
@@ -82,7 +98,7 @@ const runModelQuery = async (feature, inputs, modelKey, prompt, signal) => {
           attempt++;
         } else if (attempt < maxRetries) {
           console.warn(`[Arena Engine] Temporary error on ${modelKey}: ${err.message}. Retrying in ${delayMs}ms...`);
-          await new Promise(resolve => setTimeout(resolve, delayMs));
+          await sleepWithSignal(delayMs, signal);
           delayMs *= 2; // Exponential backoff
           modelInstance = getGenAIInstance().getGenerativeModel({
             model: actualModelUsed,
@@ -188,7 +204,12 @@ const executeArenaRun = async (feature, inputs, selectedModel, compareMode, sign
   // Generate prompt once using input details
   if (feature === 'resume_rebuilder') {
     const prepared = require('./rebuildInput').prepareRebuild(inputs.resumeText);
-    inputs = { ...inputs, resumeText: prepared.text, truncationNotice: prepared.truncationNotice };
+    inputs = {
+      ...inputs,
+      resumeText: prepared.text,
+      isTruncated: prepared.isTruncated,
+      truncationNotice: prepared.truncationNotice
+    };
   }
   const prompt = featConfig.buildPrompt(inputs);
 

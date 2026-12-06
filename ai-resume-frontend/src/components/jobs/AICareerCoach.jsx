@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, Send, X, Sparkles, User, ChevronUp } from 'lucide-react';
+import { Bot, Send, Sparkles, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function AICareerCoach() {

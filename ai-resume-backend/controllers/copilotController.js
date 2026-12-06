@@ -15,6 +15,7 @@ const mongoose = require('mongoose');
 const { getGenAIInstance } = require('../services/KeyManager');
 const CopilotSession = require('../models/CopilotSession');
 const { safeTrim } = require('../utils/validationHelper');
+const { prepareBoundedText } = require('../services/rebuildInput');
 
 // ── Master System Prompt ───────────────────────────────────
 const MASTER_SYSTEM_PROMPT = `You are an elite AI Career Copilot — a world-class expert combining the expertise of:
@@ -168,6 +169,7 @@ const buildContextString = ({ resumeText, jobDescription, companyName, targetRol
 // ── Main Chat Handler (Streaming SSE with Interruption Safety) ──
 const streamChat = async (req, res) => {
   try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
     const {
       messages = [],
       resumeText = '',
@@ -175,7 +177,7 @@ const streamChat = async (req, res) => {
       companyName = '',
       targetRole = '',
       sessionId = null,
-    } = req.body;
+    } = body;
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return res.status(400).json({ success: false, message: 'No messages provided.' });
@@ -192,7 +194,7 @@ const streamChat = async (req, res) => {
       if (!msg || typeof msg !== 'object') {
         return res.status(400).json({ success: false, message: `Invalid message object at index ${i}.` });
       }
-      const role = msg.role === 'assistant' || msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
+      const role = msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
       if (typeof msg.content !== 'string' || msg.content.trim().length === 0) {
         return res.status(400).json({ success: false, message: `Message at index ${i} must have non-empty text content.` });
       }
@@ -209,23 +211,30 @@ const streamChat = async (req, res) => {
     // Verify session ownership if sessionId is passed (A34)
     let existingSession = null;
     if (sessionId) {
-      if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      if (typeof sessionId !== 'string' || !mongoose.Types.ObjectId.isValid(sessionId)) {
         return res.status(400).json({ success: false, message: 'Invalid sessionId format.' });
       }
       existingSession = await CopilotSession.findOne({ _id: sessionId, userId: req.user._id });
       if (!existingSession) {
         return res.status(404).json({ success: false, message: 'Session not found or access denied.' });
       }
+      if (existingSession.messages.length >= 200) {
+        return res.status(400).json({ success: false, message: 'Conversation has reached the maximum message limit. Please start a new chat.' });
+      }
     }
 
     const latestMessage = sanitizedMessages.at(-1);
     const turnId = latestMessage.id || crypto.randomUUID();
     const replyId = turnId + ':reply';
+    const requestedResumeId = existingSession ? existingSession.sourceResume : (body.sourceResume || null);
     let selectedText = '';
-    if (existingSession?.sourceResume) {
-      const source = await ResumeDocument.findOne({ _id: existingSession.sourceResume, user: req.user._id }).select('extractedText');
-      if (!source) return res.status(404).json({ message: 'Selected resume no longer available.' });
-      selectedText = source.extractedText.slice(0, 25000);
+    if (requestedResumeId) {
+      if (!mongoose.isObjectIdOrHexString(String(requestedResumeId))) {
+        return res.status(400).json({ success: false, message: 'Invalid resume identifier.' });
+      }
+      const source = await ResumeDocument.findOne({ _id: requestedResumeId, user: req.user._id, deletionPending: { $ne: true } }).select('extractedText');
+      if (!source) return res.status(404).json({ success: false, message: 'Selected resume no longer available.' });
+      selectedText = prepareBoundedText(source.extractedText, { maxChars: 25000, label: 'Resume' }).text;
     }
     if (existingSession) {
       const claimed = await CopilotSession.updateOne({
@@ -234,136 +243,169 @@ const streamChat = async (req, res) => {
         { id: turnId, role: 'user', content: latestMessage.content, status: 'complete' },
         { id: replyId, role: 'assistant', content: '', status: 'pending' }
       ] } } });
-      if (!claimed.modifiedCount) return res.status(409).json({ message: 'Turn already submitted. Reload the conversation.' });
+      if (!claimed.modifiedCount) return res.status(409).json({ success: false, message: 'Turn already submitted. Reload the conversation.' });
     }
+    let sessionClaimed = Boolean(existingSession);
     const saveReply = async (status, content) => {
-      if (existingSession) await CopilotSession.updateOne(
+      if (sessionClaimed) await CopilotSession.updateOne(
         { _id: existingSession._id, userId: req.user._id, 'messages.id': replyId },
         { $set: { 'messages.$.content': content, 'messages.$.status': status } }
       );
     };
 
-    // Set SSE headers
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders();
-
-    // Check for slash commands in latest message
-
-    let userContent = latestMessage.content;
-    const slashDetected = detectSlashCommand(userContent);
-
-    if (slashDetected) {
-      userContent = `[MODE: ${slashDetected.command}]\n${SLASH_COMMANDS[slashDetected.command]}\n\nUser request: ${slashDetected.rest || 'Please begin.'}`;
-    }
-
-    // Build chat history for Gemini
-    const historySource = existingSession ? existingSession.messages.filter(m => m.content && (!m.status || m.status === 'complete')).slice(-48) : sanitizedMessages.slice(0, -1);
-    const history = historySource.map((msg) => ({
-      role: msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user',
-      parts: [{ text: msg.content }],
-    }));
-
-    const safeResumeText = existingSession ? selectedText : (typeof resumeText === 'string' ? resumeText.slice(0, 25000) : '');
-    const safeJD = typeof jobDescription === 'string' ? jobDescription.slice(0, 15000) : '';
-    const safeCompany = typeof companyName === 'string' ? companyName.slice(0, 200) : '';
-    const safeRole = typeof targetRole === 'string' ? targetRole.slice(0, 200) : '';
-
-    const systemInstruction = MASTER_SYSTEM_PROMPT + buildContextString({
-      resumeText: safeResumeText,
-      jobDescription: safeJD,
-      companyName: safeCompany,
-      targetRole: safeRole
-    });
-
-    // Abort upstream work if client disconnects (A15)
     let clientDisconnected = false;
-    const upstream = new AbortController();
-    res.on('close', () => {
-      upstream.abort();
-      clientDisconnected = true;
-    });
-
     let chunksSent = 0;
     let accumulatedResponse = '';
-    let success = false;
-    const MODELS_TO_TRY = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    try {
+      // Set SSE headers
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
 
-    for (const modelName of MODELS_TO_TRY) {
-      if (success || clientDisconnected) break;
-      let attempt = 1;
-      const maxRetries = 3;
+      // Check for slash commands in latest message
+      let userContent = latestMessage.content;
+      const slashDetected = detectSlashCommand(userContent);
 
-      while (attempt <= maxRetries && !success && !clientDisconnected) {
-        try {
-          const model = getGenAIInstance().getGenerativeModel({
-            model: modelName,
-            systemInstruction
-          });
+      if (slashDetected) {
+        userContent = `[MODE: ${slashDetected.command}]\n${SLASH_COMMANDS[slashDetected.command]}\n\nUser request: ${slashDetected.rest || 'Please begin.'}`;
+      }
 
-          const chat = model.startChat({ history });
-          const result = await chat.sendMessageStream(userContent, { signal: upstream.signal, timeout: 45000 });
+      // Build strict alternating user/model chat history ending on model for Gemini startChat()
+      const rawHistory = (existingSession
+        ? existingSession.messages.filter(m => m.content && (!m.status || m.status === 'complete')).slice(-48)
+        : sanitizedMessages.slice(0, -1))
+        .map((msg) => ({
+          role: msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user',
+          parts: [{ text: msg.content }],
+        }));
+      const history = [];
+      for (const turn of rawHistory) {
+        if (history.length === 0 && turn.role !== 'user') continue;
+        if (history.length > 0 && history[history.length - 1].role === turn.role) {
+          history[history.length - 1] = turn;
+        } else {
+          history.push(turn);
+        }
+      }
+      if (history.length > 0 && history[history.length - 1].role !== 'model') {
+        history.pop();
+      }
 
-          for await (const chunk of result.stream) {
-            if (clientDisconnected) break;
-            const text = chunk.text();
-            if (text) {
-              chunksSent++;
-              accumulatedResponse += text;
-              res.write(`data: ${JSON.stringify({ text })}\n\n`);
+      const safeResumeText = requestedResumeId
+        ? selectedText
+        : (typeof resumeText === 'string' && resumeText.trim() ? prepareBoundedText(resumeText, { maxChars: 25000, label: 'Resume' }).text : '');
+      const safeJD = typeof jobDescription === 'string' && jobDescription.trim()
+        ? prepareBoundedText(jobDescription, { maxChars: 15000, label: 'Job description' }).text
+        : '';
+      const safeCompany = typeof companyName === 'string' ? companyName.slice(0, 200) : '';
+      const safeRole = typeof targetRole === 'string' ? targetRole.slice(0, 200) : '';
+
+      const systemInstruction = MASTER_SYSTEM_PROMPT + buildContextString({
+        resumeText: safeResumeText,
+        jobDescription: safeJD,
+        companyName: safeCompany,
+        targetRole: safeRole
+      });
+
+      // Abort upstream work if client disconnects prematurely (A15)
+      const upstream = new AbortController();
+      res.on('close', () => {
+        if (!res.writableFinished) {
+          upstream.abort();
+          clientDisconnected = true;
+        }
+      });
+
+      let success = false;
+      const MODELS_TO_TRY = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+
+      for (const modelName of MODELS_TO_TRY) {
+        if (success || clientDisconnected) break;
+        let attempt = 1;
+        const maxRetries = 3;
+
+        while (attempt <= maxRetries && !success && !clientDisconnected) {
+          try {
+            const model = getGenAIInstance().getGenerativeModel({
+              model: modelName,
+              systemInstruction
+            });
+
+            const chat = model.startChat({ history });
+            const result = await chat.sendMessageStream(userContent, { signal: upstream.signal, timeout: 45000 });
+
+            for await (const chunk of result.stream) {
+              if (clientDisconnected) break;
+              const text = chunk.text();
+              if (text) {
+                chunksSent++;
+                accumulatedResponse += text;
+                if (!res.writableEnded) {
+                  res.write(`data: ${JSON.stringify({ text })}\n\n`);
+                }
+              }
             }
-          }
-          if (!clientDisconnected) {
-            success = true;
-          }
-        } catch (error) {
-          if (clientDisconnected) break;
+            if (!clientDisconnected && chunksSent > 0 && accumulatedResponse.trim().length > 0) {
+              success = true;
+            } else if (!clientDisconnected) {
+              throw new Error('Model returned an empty response stream.');
+            }
+          } catch (error) {
+            if (clientDisconnected) break;
 
-          // A15: If any chunk has already reached the client, NEVER transparently retry and duplicate chunks!
-          if (chunksSent > 0) {
-            await saveReply('interrupted', accumulatedResponse);
-            res.write(`data: ${JSON.stringify({ error: 'Stream interrupted. Please retry.', interrupted: true })}\n\n`);
-            res.end();
-            return;
-          }
+            // A15: If any chunk has already reached the client, NEVER transparently retry and duplicate chunks!
+            if (chunksSent > 0) {
+              await saveReply('interrupted', accumulatedResponse);
+              if (!res.writableEnded) {
+                res.write(`data: ${JSON.stringify({ error: 'Stream interrupted. Please retry.', interrupted: true })}\n\n`);
+                res.end();
+              }
+              return;
+            }
 
-          const isTemporary = error.message?.includes('429') || error.message?.includes('401') || error.message?.includes('503') || error.message?.includes('Quota');
-          if (process.env.NODE_ENV !== 'test') {
-            console.warn(`[Copilot] Model ${modelName} failed on attempt ${attempt}. Error: ${error.message}`);
-          }
+            const isTemporary = error.message?.includes('429') || error.message?.includes('401') || error.message?.includes('503') || error.message?.includes('Quota');
+            if (process.env.NODE_ENV !== 'test') {
+              console.warn(`[Copilot] Model ${modelName} failed on attempt ${attempt}. Error: ${error.message}`);
+            }
 
-          if (isTemporary && attempt < maxRetries) {
-            attempt++;
-          } else {
-            break;
+            if (isTemporary && attempt < maxRetries) {
+              attempt++;
+            } else {
+              break;
+            }
           }
         }
       }
+
+      if (clientDisconnected) {
+        await saveReply('interrupted', accumulatedResponse);
+        if (!res.writableEnded) res.end();
+        return;
+      }
+
+      if (!success) {
+        await saveReply('failed', accumulatedResponse);
+        if (!res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ error: 'Our AI models are currently experiencing extremely high demand. Please wait a moment and try again.' })}\n\n`);
+        }
+      } else {
+        await saveReply('complete', accumulatedResponse);
+        if (!res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+        }
+      }
+
+      if (!res.writableEnded) res.end();
+    } catch (innerErr) {
+      await saveReply(chunksSent > 0 ? 'interrupted' : 'failed', accumulatedResponse).catch(() => {});
+      throw innerErr;
     }
-
-    if (clientDisconnected) {
-      await saveReply('interrupted', accumulatedResponse);
-      res.end();
-      return;
-    }
-
-    if (!success) {
-      await saveReply('failed', accumulatedResponse);
-      res.write(`data: ${JSON.stringify({ error: 'Our AI models are currently experiencing extremely high demand. Please wait a moment and try again.' })}\n\n`);
-    } else {
-      await saveReply('complete', accumulatedResponse);
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-
-
-    }
-
-    res.end();
   } catch (error) {
     if (!res.headersSent) {
       res.status(500).json({ success: false, message: 'AI stream failed. Please try again.' });
-    } else {
+    } else if (!res.writableEnded) {
       res.write(`data: ${JSON.stringify({ error: 'Stream interrupted. Please retry.', interrupted: true })}\n\n`);
       res.end();
     }
@@ -373,7 +415,7 @@ const streamChat = async (req, res) => {
 // ── Auto Title Generator ───────────────────────────────────
 const generateTitle = async (req, res) => {
   try {
-    const { firstMessage } = req.body;
+    const { firstMessage } = req.body || {};
     if (!firstMessage || typeof firstMessage !== 'string') return res.json({ title: 'New Conversation' });
 
     const safeMessage = firstMessage.trim().slice(0, 500);
@@ -412,14 +454,17 @@ const getSessions = async (req, res) => {
 // @access  Private
 const getSession = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid session ID' });
+    }
     const session = await CopilotSession.findOne({ _id: req.params.id, userId: req.user._id });
     if (!session) {
-      return res.status(404).json({ message: 'Session not found' });
+      return res.status(404).json({ success: false, message: 'Session not found' });
     }
     res.json(session);
   } catch (error) {
     console.error('Get Session Error:', error);
-    res.status(500).json({ message: 'Server Error' });
+    res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
 
@@ -428,68 +473,115 @@ const getSession = async (req, res) => {
 // @access  Private
 const createSession = async (req, res) => {
   try {
-    const { title, messages, sourceResume = null } = req.body;
-    if (sourceResume && (!mongoose.isObjectIdOrHexString(sourceResume) ||
-      !await ResumeDocument.exists({ _id: sourceResume, user: req.user._id }))) {
-      return res.status(404).json({ message: 'Selected resume unavailable' });
+    const { title, messages = [], sourceResume = null } = req.body || {};
+    if ((title !== undefined && (typeof title !== 'string' || title.length > 100)) ||
+        !Array.isArray(messages) || messages.length > 50 ||
+        !messages.every(m => m && ['assistant','user'].includes(m.role) && typeof m.id === 'string' &&
+          typeof m.content === 'string' && m.content.trim() && m.content.length <= 4000)) {
+      return res.status(400).json({ success: false, message: 'Invalid conversation.' });
+    }
+    if (sourceResume && (typeof sourceResume !== 'string' || !mongoose.isObjectIdOrHexString(sourceResume) ||
+      !await ResumeDocument.exists({ _id: sourceResume, user: req.user._id, deletionPending: { $ne: true } }))) {
+      return res.status(404).json({ success: false, message: 'Selected resume unavailable' });
     }
     const session = await CopilotSession.create({
       userId: req.user._id,
       sourceResume,
-      title: title || 'New Conversation',
+      title: (typeof title === 'string' && title.trim()) ? title.trim() : 'New Conversation',
       messages: messages || []
     });
     await require('../services/resumeRetention').checkSources(session, [sourceResume], req.user._id);
     res.status(201).json(session);
   } catch (error) {
     console.error('Create Session Error:', error);
-    res.status(500).json({ message: 'Server Error' });
+    res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
 
-// @desc    Update a session (rename or append messages)
+// @desc    Update a session (rename, update resume context, or append message)
 // @route   PUT /api/copilot/sessions/:id
 // @access  Private
 const updateSession = async (req, res) => {
   try {
-    const { title, messages, newMessage } = req.body;
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid session ID' });
+    }
+    const { title, messages, newMessage, sourceResume } = req.body || {};
     
     const updateOps = {};
     if (typeof title === 'string' && title.trim()) {
-      updateOps.$set = { title: title.trim().slice(0, 100) };
+      updateOps.$set = { ...(updateOps.$set || {}), title: title.trim().slice(0, 100) };
+    }
+
+    if (sourceResume !== undefined) {
+      if (sourceResume !== null && sourceResume !== '') {
+        if (typeof sourceResume !== 'string' || !mongoose.isObjectIdOrHexString(sourceResume)) {
+          return res.status(400).json({ success: false, message: 'Invalid resume identifier.' });
+        }
+        const exists = await ResumeDocument.exists({ _id: sourceResume, user: req.user._id, deletionPending: { $ne: true } });
+        if (!exists) {
+          return res.status(404).json({ success: false, message: 'Selected resume unavailable' });
+        }
+        updateOps.$set = { ...(updateOps.$set || {}), sourceResume };
+      } else {
+        updateOps.$set = { ...(updateOps.$set || {}), sourceResume: null };
+      }
     }
 
     // Atomic message append to prevent lost updates under concurrency (A34)
     if (newMessage && typeof newMessage === 'object') {
+      if (newMessage.id !== undefined && (typeof newMessage.id !== 'string' || !newMessage.id || newMessage.id.length > 120))
+        return res.status(400).json({ success: false, message: 'Invalid message identifier.' });
       const role = newMessage.role === 'assistant' ? 'assistant' : 'user';
       const content = typeof newMessage.content === 'string' ? newMessage.content.trim().slice(0, 4000) : '';
-      if (content) {
-        updateOps.$push = {
-          messages: {
-            role,
-            content,
-            id: newMessage.id || crypto.randomUUID()
-          }
-        };
+      if (!content) {
+        return res.status(400).json({ success: false, message: 'Message content cannot be empty.' });
       }
+      updateOps.$push = {
+        messages: {
+          role,
+          content,
+          id: newMessage.id || crypto.randomUUID(),
+          status: 'complete'
+        }
+      };
     } else if (Array.isArray(messages)) {
-      return res.status(409).json({ message: 'Use an individual message append to preserve conversation history.' });
+      return res.status(409).json({ success: false, message: 'Use an individual message append to preserve conversation history.' });
+    }
+
+    if (Object.keys(updateOps).length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid update fields supplied.' });
     }
 
     const session = await CopilotSession.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user._id },
+      { _id: req.params.id, userId: req.user._id, ...(newMessage?.id && { 'messages.id': { $ne: newMessage.id } }) },
       updateOps,
       { returnDocument: 'after' }
     );
     
     if (!session) {
-      return res.status(404).json({ message: 'Session not found' });
+      const existing = await CopilotSession.findOne({ _id: req.params.id, userId: req.user._id });
+      if (existing && newMessage?.id) {
+        return res.status(200).json(existing);
+      }
+      return res.status(404).json({ success: false, message: 'Session not found' });
+    }
+
+    if (sourceResume) {
+      const stillValid = await ResumeDocument.exists({ _id: sourceResume, user: req.user._id, deletionPending: { $ne: true } });
+      if (!stillValid) {
+        await CopilotSession.updateOne({ _id: session._id, userId: req.user._id }, { $set: { sourceResume: null } });
+        return res.status(409).json({ success: false, message: 'Source resume was removed during update' });
+      }
     }
 
     res.json(session);
   } catch (error) {
+    if (error.statusCode === 409) {
+      return res.status(409).json({ success: false, message: error.message });
+    }
     console.error('Update Session Error:', error);
-    res.status(500).json({ message: 'Server Error' });
+    res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
 
@@ -498,14 +590,17 @@ const updateSession = async (req, res) => {
 // @access  Private
 const deleteSession = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid session ID' });
+    }
     const session = await CopilotSession.findOneAndDelete({ _id: req.params.id, userId: req.user._id });
     if (!session) {
-      return res.status(404).json({ message: 'Session not found' });
+      return res.status(404).json({ success: false, message: 'Session not found' });
     }
-    res.json({ message: 'Session deleted successfully' });
+    res.json({ success: true, message: 'Session deleted successfully' });
   } catch (error) {
     console.error('Delete Session Error:', error);
-    res.status(500).json({ message: 'Server Error' });
+    res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
 

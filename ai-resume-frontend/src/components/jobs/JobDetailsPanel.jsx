@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Target, Zap, Clock, MapPin, DollarSign, Briefcase, ChevronRight, PlayCircle, CheckCircle2, AlertTriangle, FileText, Share, Bookmark } from 'lucide-react';
+import { Target, Zap, Clock, MapPin, DollarSign, Briefcase, ChevronRight, CheckCircle2, AlertTriangle, Share, Bookmark } from 'lucide-react';
 import GlassCard from '../ui/GlassCard';
 import GradientButton from '../ui/GradientButton';
 

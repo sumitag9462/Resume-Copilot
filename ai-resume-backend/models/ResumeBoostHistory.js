@@ -80,4 +80,7 @@ const resumeBoostHistorySchema = new mongoose.Schema({
   }
 });
 
+resumeBoostHistorySchema.index({ userId: 1, createdAt: -1 });
+resumeBoostHistorySchema.index({ userId: 1, sourceResume: 1 });
+
 module.exports = mongoose.model('ResumeBoostHistory', resumeBoostHistorySchema);

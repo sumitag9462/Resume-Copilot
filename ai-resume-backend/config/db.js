@@ -21,9 +21,28 @@ if (process.env.CUSTOM_DNS_SERVERS) {
   }
 }
 
+let listenersBound = false;
+
 const connectDB = async () => {
   try {
-    const conn = await mongoose.connect(process.env.MONGO_URI);
+    if (!listenersBound && process.env.NODE_ENV !== 'test') {
+      listenersBound = true;
+      mongoose.connection.on('error', (err) => {
+        console.error(`❌ MongoDB runtime error: ${err.message}`);
+      });
+      mongoose.connection.on('disconnected', () => {
+        console.warn('⚠️ MongoDB connection lost.');
+      });
+      mongoose.connection.on('reconnected', () => {
+        console.info('🔄 MongoDB connection re-established.');
+      });
+    }
+
+    const conn = await mongoose.connect(process.env.MONGO_URI, {
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000,
+      maxPoolSize: 20
+    });
     if (process.env.NODE_ENV !== 'test') {
       console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
     }

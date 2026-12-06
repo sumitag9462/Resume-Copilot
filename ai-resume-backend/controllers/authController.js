@@ -57,12 +57,13 @@ const sendOtpEmail = async (email, otp, subject, title) => {
 
     if (process.env.BREVO_API_KEY) {
         try {
+            const senderEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || 'no-reply@resumecopilot.invalid';
             await axios.post(
                 'https://api.brevo.com/v3/smtp/email',
                 {
                     sender: {
                         name: 'Resume Copilot',
-                        email: process.env.EMAIL_FROM || 'agrawalsumit067@gmail.com'
+                        email: senderEmail
                     },
                     to: [{ email }],
                     subject,
@@ -134,9 +135,10 @@ const sendOtpEmail = async (email, otp, subject, title) => {
 // 1. Direct Registration (or OTP request if only email provided)
 const registerUser = async (req, res) => {
     try {
-        const { name, mobile, place, careerStage, experience, desiredRole, skills } = req.body;
-        const email = normalizeEmail(req.body.email);
-        const password = req.body.password;
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const { name, mobile, place, careerStage, experience, desiredRole, skills } = body;
+        const email = normalizeEmail(body.email);
+        const password = body.password;
 
         // Backward compatibility / test fallback: if only email is provided
         if (email && !password && !name) {
@@ -157,9 +159,11 @@ const registerUser = async (req, res) => {
             return res.status(400).json({ success: false, message: passwordPolicy.message });
         }
 
-        if (!name || name.trim() === '') {
-            return res.status(400).json({ success: false, message: 'Name is required.' });
+        if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
+            return res.status(400).json({ success: false, message: 'Name is required and must be under 120 characters.' });
         }
+
+        const safeStr = (v, fallback = '', max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : fallback);
 
         const userExists = await User.findOne({ email });
         if (userExists) {
@@ -171,12 +175,12 @@ const registerUser = async (req, res) => {
             name: name.trim(),
             email,
             password,
-            mobile: mobile || '0000000000',
-            place: place || 'Remote',
-            careerStage: careerStage || '',
-            experience: experience || '',
-            desiredRole: desiredRole || '',
-            skills: skills || '',
+            mobile: safeStr(mobile, '0000000000', 30) || '0000000000',
+            place: safeStr(place, 'Remote', 120) || 'Remote',
+            careerStage: safeStr(careerStage, '', 100),
+            experience: safeStr(experience, '', 100),
+            desiredRole: safeStr(desiredRole, '', 120),
+            skills: safeStr(skills, '', 1000),
             isVerified: false
         });
 
@@ -185,7 +189,7 @@ const registerUser = async (req, res) => {
         const otpHash = hashOtp(email, 'signup', otp);
         const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-        await OTP.create({
+        const otpRecord = await OTP.create({
             email,
             otpHash,
             purpose: 'signup',
@@ -195,8 +199,11 @@ const registerUser = async (req, res) => {
 
         const emailSent = await sendOtpEmail(email, otp, 'Your Verification Code', 'Verification Code');
         if (!emailSent) {
+            await OTP.deleteOne({ _id: otpRecord._id }).catch(() => {});
             return res.status(502).json({
                 success: false,
+                requiresVerification: true,
+                email,
                 message: 'Account created, but verification email could not be delivered. Please request a new code.'
             });
         }
@@ -217,7 +224,10 @@ const registerUser = async (req, res) => {
             }
         });
     } catch (error) {
-        console.error('Registration error:', error);
+        if (error?.code === 11000) {
+            return res.status(400).json({ success: false, message: 'User already exists with this email.' });
+        }
+        if (process.env.NODE_ENV !== 'test') console.error('Registration error:', error);
         res.status(500).json({ success: false, message: 'Server error during registration.' });
     }
 };
@@ -225,7 +235,7 @@ const registerUser = async (req, res) => {
 // 2. Request Registration OTP
 const requestEmailOtp = async (req, res) => {
     try {
-        const email = normalizeEmail(req.body.email);
+        const email = normalizeEmail((req.body || {}).email);
         if (!email) {
             return res.status(400).json({ success: false, message: 'Email is required.' });
         }
@@ -265,7 +275,7 @@ const requestEmailOtp = async (req, res) => {
         const otpHash = hashOtp(email, 'signup', otp);
         const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-        await OTP.create({
+        const otpRecord = await OTP.create({
             email,
             otpHash,
             purpose: 'signup',
@@ -275,6 +285,7 @@ const requestEmailOtp = async (req, res) => {
 
         const emailSent = await sendOtpEmail(email, otp, 'Your Verification Code', 'Verification Code');
         if (!emailSent) {
+            await OTP.deleteOne({ _id: otpRecord._id }).catch(() => {});
             return res.status(502).json({ success: false, message: 'Failed to send verification code. Please check your email or try again.' });
         }
 
@@ -288,15 +299,16 @@ const requestEmailOtp = async (req, res) => {
 // 3. Verify Registration / Email OTP
 const verifyEmailOtp = async (req, res) => {
     try {
-        const { name, mobile, place, careerStage, experience, desiredRole, skills, otp } = req.body;
-        const email = normalizeEmail(req.body.email);
-        const password = req.body.password;
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const { name, mobile, place, careerStage, experience, desiredRole, skills, otp } = body;
+        const email = normalizeEmail(body.email);
+        const password = body.password;
 
-        if (!email || !otp) {
+        if (!email || typeof otp !== 'string' || !otp.trim()) {
             return res.status(400).json({ success: false, message: 'Email and verification code are required.' });
         }
 
-        const hashedOtp = hashOtp(email, 'signup', otp);
+        const hashedOtp = hashOtp(email, 'signup', otp.trim());
 
         // Atomic single-use consumption: must match hash, purpose, unconsumed, unexpired, attempts < 5
         const otpRecord = await OTP.findOneAndUpdate(
@@ -335,7 +347,7 @@ const verifyEmailOtp = async (req, res) => {
                 const passCheck = validatePasswordPolicy(password);
                 if (passCheck.valid) user.password = password;
             }
-            if (name) user.name = name.trim();
+            if (typeof name === 'string' && name.trim()) user.name = name.trim().slice(0, 120);
             await user.save();
         } else {
             // Create verified user
@@ -345,16 +357,18 @@ const verifyEmailOtp = async (req, res) => {
                     return res.status(400).json({ success: false, message: passCheck.message });
                 }
             }
+            const safeName = (typeof name === 'string' && name.trim()) ? name.trim().slice(0, 120) : email.split('@')[0];
+            const safeStr = (v, fallback = '', max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : fallback);
             user = await User.create({
-                name: (name || email.split('@')[0]).trim(),
+                name: safeName,
                 email,
                 password: password || crypto.randomBytes(16).toString('hex'),
-                mobile: mobile || '0000000000',
-                place: place || 'Remote',
-                careerStage: careerStage || '',
-                experience: experience || '',
-                desiredRole: desiredRole || '',
-                skills: skills || '',
+                mobile: safeStr(mobile, '0000000000', 30) || '0000000000',
+                place: safeStr(place, 'Remote', 120) || 'Remote',
+                careerStage: safeStr(careerStage, '', 100),
+                experience: safeStr(experience, '', 100),
+                desiredRole: safeStr(desiredRole, '', 120),
+                skills: safeStr(skills, '', 1000),
                 isVerified: true
             });
         }
@@ -374,7 +388,10 @@ const verifyEmailOtp = async (req, res) => {
             }
         });
     } catch (error) {
-        console.error('Error verifying OTP:', error);
+        if (error?.code === 11000) {
+            return res.status(400).json({ success: false, message: 'User already exists with this email.' });
+        }
+        if (process.env.NODE_ENV !== 'test') console.error('Error verifying OTP:', error);
         res.status(500).json({ success: false, message: 'Server error during registration.' });
     }
 };
@@ -382,10 +399,11 @@ const verifyEmailOtp = async (req, res) => {
 // 4. User Login
 const loginUser = async (req, res) => {
     try {
-        const email = normalizeEmail(req.body.email);
-        const { password } = req.body;
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const email = normalizeEmail(body.email);
+        const { password } = body;
 
-        if (!email || !password) {
+        if (!email || typeof password !== 'string' || !password) {
             return res.status(400).json({ success: false, message: 'Please provide email and password' });
         }
 
@@ -400,7 +418,7 @@ const loginUser = async (req, res) => {
                     id: user._id,
                     name: user.name,
                     email: user.email,
-                    isVerified: user.isVerified !== false,
+                    isVerified: user.isVerified === true,
                     photo: user.photo || ''
                 }
             });
@@ -416,7 +434,7 @@ const loginUser = async (req, res) => {
 // 5. Request Password Reset OTP
 const requestPasswordResetOtp = async (req, res) => {
     try {
-        const email = normalizeEmail(req.body.email);
+        const email = normalizeEmail((req.body || {}).email);
         if (!email) {
             return res.status(400).json({ success: false, message: 'Email is required' });
         }
@@ -443,7 +461,7 @@ const requestPasswordResetOtp = async (req, res) => {
         const otpHash = hashOtp(email, 'password_reset', otp);
         const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-        await OTP.create({
+        const otpRecord = await OTP.create({
             email,
             otpHash,
             purpose: 'password_reset',
@@ -453,6 +471,7 @@ const requestPasswordResetOtp = async (req, res) => {
 
         const emailSent = await sendOtpEmail(email, otp, 'Your Password Reset Code', 'Password Reset');
         if (!emailSent) {
+            await OTP.deleteOne({ _id: otpRecord._id }).catch(() => {});
             return res.status(502).json({ success: false, message: 'Failed to send password reset code. Please try again later.' });
         }
 
@@ -466,14 +485,15 @@ const requestPasswordResetOtp = async (req, res) => {
 // 6. Verify Password Reset OTP (Issues Purpose-Bound, Single-Use Reset Grant)
 const verifyPasswordResetOtp = async (req, res) => {
     try {
-        const email = normalizeEmail(req.body.email);
-        const { otp } = req.body;
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const email = normalizeEmail(body.email);
+        const { otp } = body;
 
-        if (!email || !otp) {
+        if (!email || typeof otp !== 'string' || !otp.trim()) {
             return res.status(400).json({ success: false, message: 'Email and reset code are required.' });
         }
 
-        const hashedOtp = hashOtp(email, 'password_reset', otp);
+        const hashedOtp = hashOtp(email, 'password_reset', otp.trim());
 
         // Atomic single-use consumption: prevents simultaneous verify replay
         const otpRecord = await OTP.findOneAndUpdate(
@@ -535,8 +555,8 @@ const verifyPasswordResetOtp = async (req, res) => {
 // 7. Reset Password with Server-Side Consumed State & Session Invalidation
 const resetPassword = async (req, res) => {
     try {
-        const { token, password } = req.body;
-        if (!token || !password) {
+        const { token, password } = req.body || {};
+        if (typeof token !== 'string' || !token || typeof password !== 'string' || !password) {
             return res.status(400).json({ success: false, message: 'Missing information.' });
         }
 
@@ -655,8 +675,9 @@ const getProfile = async (req, res) => {
 // 9. Google OAuth Identity Login
 const googleLogin = async (req, res) => {
     try {
-        const { credential } = req.body;
-        if (!credential) {
+        const { credential } = req.body || {};
+        if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ success: false, message: 'Google sign-in is not configured.' });
+        if (typeof credential !== 'string' || !credential || credential.length > 10000) {
             return res.status(400).json({ success: false, message: 'Google credential is required' });
         }
         
@@ -665,7 +686,8 @@ const googleLogin = async (req, res) => {
         // Verify JWT ID token
         if (typeof credential === 'string' && credential.startsWith('ey')) {
             try {
-                const ticket = await googleClient.verifyIdToken({
+                const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+                const ticket = await client.verifyIdToken({
                     idToken: credential,
                     audience: process.env.GOOGLE_CLIENT_ID
                 });
@@ -681,7 +703,7 @@ const googleLogin = async (req, res) => {
                     return res.status(401).json({ success: false, message: 'Google token audience mismatch' });
                 }
 
-                if (payload.email_verified === false) {
+                if (payload.email_verified !== true) {
                     return res.status(401).json({ success: false, message: 'Google email address is not verified' });
                 }
 
@@ -690,14 +712,15 @@ const googleLogin = async (req, res) => {
                 picture = payload.picture;
                 sub = payload.sub;
             } catch (jwtErr) {
-                console.warn('Google ID token verification failed, checking access token fallback:', jwtErr.message);
+                return res.status(401).json({ success: false, message: 'Google token verification failed' });
             }
         }
 
         // If not resolved via ID token, verify access token via Google tokeninfo endpoint
         if (!email) {
             try {
-                const tokenInfoRes = await axios.get(`https://oauth2.googleapis.com/tokeninfo?access_token=${credential}`, {
+                const tokenInfoRes = await axios.get('https://oauth2.googleapis.com/tokeninfo', {
+                    params: { access_token: credential },
                     timeout: 5000
                 });
 
@@ -705,7 +728,7 @@ const googleLogin = async (req, res) => {
                     return res.status(401).json({ success: false, message: 'Google token audience mismatch' });
                 }
 
-                if (tokenInfoRes.data.email_verified === 'false' || tokenInfoRes.data.email_verified === false) {
+                if (![true, 'true'].includes(tokenInfoRes.data.email_verified)) {
                     return res.status(401).json({ success: false, message: 'Google email address is not verified' });
                 }
 
@@ -729,7 +752,7 @@ const googleLogin = async (req, res) => {
 
         // Stable provider binding by googleId or verified email
         let user = await User.findOne({
-            $or: [{ googleId: sub }, { email }]
+            $or: [...(sub ? [{ googleId: sub }] : []), { email }]
         });
         
         if (!user) {
@@ -746,6 +769,9 @@ const googleLogin = async (req, res) => {
                 isVerified: true
             });
         } else {
+            if (user.googleId && sub && user.googleId !== sub) {
+                return res.status(401).json({ success: false, message: 'Google account mismatch for this email.' });
+            }
             let needsSave = false;
             if (!user.googleId && sub) {
                 user.googleId = sub;

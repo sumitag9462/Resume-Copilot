@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, ScanText, FileText, Briefcase, ChevronRight } from 'lucide-react';
+import { Activity, ScanText, FileText, Briefcase } from 'lucide-react';
 import { motion } from 'framer-motion';
 import GlassCard from '../ui/GlassCard';
 

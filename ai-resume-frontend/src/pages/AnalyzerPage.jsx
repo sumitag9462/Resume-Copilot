@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ScanText, ChevronDown, CheckCircle, XCircle, AlertTriangle, Lightbulb, BookOpen, Tag, AlertCircle, FileText, Cpu, ChevronRight, BarChart2 } from "lucide-react";
+import { ScanText, ChevronDown, CheckCircle, XCircle, Lightbulb, BookOpen, Tag, AlertCircle, FileText, Cpu, BarChart2 } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout";
 import ArenaWorkspace from "../components/ui/ArenaWorkspace";
 import { getAllResumes } from "../api/resumeApi";

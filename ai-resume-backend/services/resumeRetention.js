@@ -10,18 +10,24 @@ const Analysis = require('../models/Analysis');
 async function finishDeletion(resume) {
   const { _id, user: userId } = resume;
   const id = String(_id);
-  const root = require('../config/uploadDirectory');
-  const file = path.resolve(resume.filePath);
-  if (path.dirname(file) !== root) throw new Error('Invalid upload storage location');
-  await fs.rm(file, { force: true });
+  if (resume.filePath) {
+    const root = require('../config/uploadDirectory');
+    const file = path.resolve(resume.filePath);
+    if (path.dirname(file) !== root) throw new Error('Invalid upload storage location');
+    await fs.rm(file, { force: true });
+  }
   await Promise.all([
     Analysis.deleteMany({ user: userId, resume: _id }),
     InterviewHistory.deleteMany({ userId, $or: [{ sourceResume: _id }, { resume: id }] }),
     ResumeBoostHistory.deleteMany({ userId, sourceResume: _id }),
     CopilotSession.deleteMany({ userId, sourceResume: _id }),
-    ArenaHistory.deleteMany({ userId, $or: ['resumeId', 'resumeIdA', 'resumeIdB'].map(key => ({
-      ['input.' + key]: { $in: [id, _id] }
-    })) })
+    ArenaHistory.deleteMany({
+      userId,
+      $or: [
+        { sourceResumes: _id },
+        ...['resumeId', 'resumeIdA', 'resumeIdB'].map(key => ({ ['input.' + key]: { $in: [id, _id] } }))
+      ]
+    })
   ]);
   await Resume.deleteOne({ _id, user: userId, deletionPending: true });
 }

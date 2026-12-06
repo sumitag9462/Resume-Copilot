@@ -6,9 +6,25 @@ const getToken = () => localStorage.getItem('token');
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
+async function parseErrorAndHandleAuth(res, fallbackMessage) {
+  const errBody = await res.json().catch(() => ({ message: fallbackMessage }));
+  if (errBody?.code === 'VERIFICATION_REQUIRED' && typeof window !== 'undefined' && !window.location.pathname.startsWith('/verify-email')) {
+    window.location.assign('/verify-email');
+  }
+  if (res.status === 401 && typeof window !== 'undefined') {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    const authPages = ['/login', '/register', '/verify-email', '/forgot-password', '/reset-password'];
+    if (!authPages.some(p => window.location.pathname.includes(p))) {
+      window.location.href = '/login';
+    }
+  }
+  return errBody?.message || errBody?.error || fallbackMessage;
+}
+
 /**
  * Streams a copilot chat response.
- * @param {object} payload - { messages, resumeText, jobDescription, companyName, targetRole }
+ * @param {object} payload - { messages, sessionId, sourceResume, resumeText, jobDescription, companyName, targetRole }
  * @param {function} onChunk - called with each text chunk as it arrives
  * @param {function} onDone  - called when the stream finishes
  * @param {function} onError - called on error
@@ -30,8 +46,8 @@ export const streamCopilotChat = (payload, onChunk, onDone, onError) => {
   })
     .then(async (res) => {
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: 'Stream failed' }));
-        onError(err.message || 'AI stream failed');
+        const message = await parseErrorAndHandleAuth(res, 'AI stream failed');
+        onError(message);
         return;
       }
 
@@ -59,6 +75,7 @@ export const generateConversationTitle = async (firstMessage) => {
       },
       body: JSON.stringify({ firstMessage }),
     });
+    if (!res.ok) return 'New Conversation';
     const data = await res.json();
     return data.title || 'New Conversation';
   } catch {
@@ -73,7 +90,7 @@ export const getSessions = async () => {
   const res = await fetch(`${API_BASE}/copilot/sessions`, {
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
   });
-  if (!res.ok) throw new Error('Failed to fetch sessions');
+  if (!res.ok) throw new Error(await parseErrorAndHandleAuth(res, 'Failed to fetch sessions'));
   return res.json();
 };
 
@@ -82,7 +99,7 @@ export const getSession = async (id) => {
   const res = await fetch(`${API_BASE}/copilot/sessions/${id}`, {
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
   });
-  if (!res.ok) throw new Error('Failed to fetch session');
+  if (!res.ok) throw new Error(await parseErrorAndHandleAuth(res, 'Failed to fetch session'));
   return res.json();
 };
 
@@ -96,7 +113,7 @@ export const createSession = async (title, messages = [], sourceResume = null) =
     },
     body: JSON.stringify({ title, messages, sourceResume })
   });
-  if (!res.ok) throw new Error('Failed to create session');
+  if (!res.ok) throw new Error(await parseErrorAndHandleAuth(res, 'Failed to create session'));
   return res.json();
 };
 
@@ -108,9 +125,9 @@ export const updateSession = async (id, payload) => {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {})
     },
-    body: JSON.stringify(payload) // { title, messages }
+    body: JSON.stringify(payload)
   });
-  if (!res.ok) throw new Error('Failed to update session');
+  if (!res.ok) throw new Error(await parseErrorAndHandleAuth(res, 'Failed to update session'));
   return res.json();
 };
 
@@ -120,6 +137,6 @@ export const deleteSession = async (id) => {
     method: 'DELETE',
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }
   });
-  if (!res.ok) throw new Error('Failed to delete session');
+  if (!res.ok) throw new Error(await parseErrorAndHandleAuth(res, 'Failed to delete session'));
   return res.json();
 };

@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { motion, useScroll, useTransform, AnimatePresence, useSpring, useMotionValueEvent } from 'framer-motion';
-import { FileUp, ScanText, FileText, Brain, Database, Shield, Target, Award, Terminal, Lightbulb, MessageSquare, Download, ArrowRight } from 'lucide-react';
+import { FileUp, ScanText, FileText, Brain, Database, Shield, Target, Award, Terminal, Lightbulb, MessageSquare, Download } from 'lucide-react';
 import GlassCard from '../ui/GlassCard';
 
 export const pipelineStages = [

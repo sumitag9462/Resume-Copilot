@@ -29,11 +29,18 @@ describe('Phase 2: File Parser Engine (Real, Unmocked)', () => {
     const corruptPath = path.resolve(__dirname, 'fixtures', 'corrupt.pdf');
     fs.writeFileSync(corruptPath, 'corrupt data');
 
+    const emptyPath = path.resolve(__dirname, 'fixtures', 'empty.pdf');
+    fs.writeFileSync(emptyPath, '');
+
     try {
       await expect(parseFile(corruptPath, 'pdf')).rejects.toThrow(/File parsing failed/);
+      await expect(parseFile(emptyPath, 'pdf')).rejects.toThrow(/Corrupted or empty PDF file/);
     } finally {
       if (fs.existsSync(corruptPath)) {
         fs.unlinkSync(corruptPath);
+      }
+      if (fs.existsSync(emptyPath)) {
+        fs.unlinkSync(emptyPath);
       }
     }
   });
@@ -47,6 +54,21 @@ describe('Phase 2: File Parser Engine (Real, Unmocked)', () => {
     } finally {
       if (fs.existsSync(txtPath)) {
         fs.unlinkSync(txtPath);
+      }
+    }
+  });
+
+  test('explicit fileType overrides mismatched extension when parsing DOCX', async () => {
+    const misnamedPath = path.resolve(__dirname, 'fixtures', 'misnamed-docx.pdf');
+    fs.copyFileSync(sampleDocxPath, misnamedPath);
+
+    try {
+      const text = await parseFile(misnamedPath, 'docx');
+      expect(text).toContain('Jane Doe');
+      expect(text).toContain('Full Stack Engineer');
+    } finally {
+      if (fs.existsSync(misnamedPath)) {
+        fs.unlinkSync(misnamedPath);
       }
     }
   });

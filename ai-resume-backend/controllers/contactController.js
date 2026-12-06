@@ -7,7 +7,7 @@ const { isSafeString, isValidEmail } = require('../utils/validationHelper');
  */
 exports.submitQuery = async (req, res, next) => {
   try {
-    const { name, email, message } = req.body;
+    const { name, email, message } = req.body || {};
 
     if (!isSafeString(name, 2, 100)) {
       return res.status(400).json({

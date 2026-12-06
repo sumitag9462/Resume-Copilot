@@ -1,20 +1,27 @@
-const { generateContentWithFallback } = require("./aiHelper");
+const { generateContentWithFallback, extractAndCleanJSON } = require("./aiHelper");
+const { prepareRebuild, prepareBoundedText } = require("./rebuildInput");
+const { validateFeatureOutput } = require("./OutputValidator");
 
 const generateInterviewQuestions = async (resumeText, jobRole = "", jobDescription = "", options = {}) => {
-  if (!resumeText || resumeText.trim().length < 50) {
+  if (!resumeText || typeof resumeText !== 'string' || resumeText.trim().length < 50) {
     throw new Error("Please provide at least some resume content.");
   }
+
+  const preparedResume = prepareRebuild(resumeText);
+  const safeJD = typeof jobDescription === 'string' && jobDescription.trim()
+    ? prepareBoundedText(jobDescription, { maxChars: 15000, label: 'Job description' }).text
+    : "Not provided";
 
   const prompt = `You are a world-class Technical Interviewer and Career Coach.
 Analyze the following resume and job description, then generate 25 highly personalized interview questions.
 
 Resume:
-"${resumeText.substring(0, 4500)}"
+"${preparedResume.text}"
 
 Target Role: "${jobRole || "Software Engineer"}"
 
 Job Description (JD):
-"${jobDescription ? jobDescription.substring(0, 2500) : "Not provided"}"
+"${safeJD}"
 
 Guidelines for Questions:
 - The questions MUST be personalized and deeply customized based on the candidate's actual projects, skills, experience, and the target role/JD. Do not generate generic internet interview questions.
@@ -68,33 +75,24 @@ Schema:
   const result = await generateContentWithFallback([prompt, requested, level].join('\n'), { maxOutputTokens: 6000 });
 
   const raw = result.response.text().trim();
-  const match = raw.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-  const cleaned = match ? match[0] : raw.trim();
+  const cleaned = extractAndCleanJSON(raw);
 
   let parsed;
   try {
     parsed = JSON.parse(cleaned);
   } catch (err) {
-
-    throw new Error("AI returned invalid JSON format. Please try again.");
+    throw Object.assign(new Error("AI returned invalid JSON format. Please try again."), { statusCode: 502 });
   }
 
-  if (!Array.isArray(parsed.questions) || !parsed.questions.length || !parsed.questions.every(q => q && typeof q.question === 'string' && q.question.trim() && typeof q.expectedAnswer === 'string' && q.expectedAnswer.trim())) {
-    throw new Error("AI response missing questions array.");
+  const validation = validateFeatureOutput('interview_prep', parsed, { resumeText: preparedResume.text });
+  if (!validation.valid) {
+    throw Object.assign(new Error(`Interview questions validation failed: ${validation.error}`), { statusCode: 502 });
   }
 
-  // Double check fields
-  parsed.questions = parsed.questions.map(q => ({
-    type: q.type || "Technical",
-    difficulty: q.difficulty || "Medium",
-    question: q.question || "Tell me about your tech stack.",
-    expectedAnswer: q.expectedAnswer || "",
-    keywords: Array.isArray(q.keywords) ? q.keywords : [],
-    followup: q.followup || "",
-    tips: q.tips || ""
-  }));
-
-  return parsed;
+  return {
+    ...validation.sanitizedOutput,
+    ...(preparedResume.isTruncated ? { isTruncated: true, truncationNotice: preparedResume.truncationNotice } : {})
+  };
 };
 
 module.exports = { generateInterviewQuestions };

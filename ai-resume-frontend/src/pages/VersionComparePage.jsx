@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { GitCompare, ChevronDown, CheckCircle, Lightbulb, AlertCircle, Sparkles, ArrowRight, Cpu, Layers } from "lucide-react";
+import { GitCompare, ChevronDown, CheckCircle, AlertCircle, Sparkles, Cpu, Layers } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout";
 import ArenaWorkspace from "../components/ui/ArenaWorkspace";
 import { getAllResumes } from "../api/resumeApi";

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
-import { Check, X, ArrowRight, Sparkles, Building2, HelpCircle, ChevronDown, Lock, Shield, Zap, CreditCard, Star } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Check, X, ArrowRight, Building2, HelpCircle, ChevronDown, Shield, Zap, CreditCard, Star } from 'lucide-react';
 import gsap from 'gsap';
 import GlassCard from '../ui/GlassCard';
 import GradientButton from '../ui/GradientButton';

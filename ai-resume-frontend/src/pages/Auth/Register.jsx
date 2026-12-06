@@ -16,6 +16,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [pendingVerifyEmail, setPendingVerifyEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { loginWithToken, loginWithGoogle } = useAuth();
@@ -87,7 +88,7 @@ export default function RegisterPage() {
         toast.success('Account created successfully!');
         // If email verification is requested by backend, navigate to verify-email
         if (response.data.requiresVerification || response.data.user?.isVerified === false) {
-          navigate(`/verify-email?email=${encodeURIComponent(trimmedEmail)}`);
+          navigate(`/verify-email?email=${encodeURIComponent(trimmedEmail)}&sent=1`);
         } else {
           navigate('/dashboard');
         }
@@ -95,6 +96,9 @@ export default function RegisterPage() {
         setError(response.data.message || 'Registration failed. Please try again.');
       }
     } catch (err) {
+      if (err?.response?.data?.requiresVerification) {
+        setPendingVerifyEmail(err.response.data.email || trimmedEmail);
+      }
       setError(err?.response?.data?.message || 'Registration failed. An account with this email may already exist.');
     } finally {
       setIsLoading(false);
@@ -107,6 +111,17 @@ export default function RegisterPage() {
       subtitle="Get started with Resume Copilot."
     >
       <ErrorMessage message={error} />
+      {pendingVerifyEmail && (
+        <div className="mb-4 p-3 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-700 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+          <span>Your account was saved and still requires email verification.</span>
+          <Link
+            to={`/verify-email?email=${encodeURIComponent(pendingVerifyEmail)}`}
+            className="font-semibold underline shrink-0"
+          >
+            Verify &amp; Resend Code
+          </Link>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <AuthInput

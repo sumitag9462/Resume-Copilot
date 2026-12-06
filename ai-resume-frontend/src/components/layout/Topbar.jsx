@@ -1,5 +1,5 @@
 import { useLocation, Link } from 'react-router-dom'
-import { Bell, Search, Sparkles, Menu, UploadCloud } from 'lucide-react'
+import { Search, Menu, UploadCloud } from 'lucide-react'
 
 const titles = {
   '/dashboard': 'Dashboard',
@@ -11,6 +11,7 @@ const titles = {
   '/analysis': 'ATS Analyzer',
   '/jd-match': 'Job Description Matcher',
   '/cover-letter': 'Cover Letters',
+  '/outreach': 'Cold Outreach',
   '/resume-comparison': 'Resume Comparison',
   '/settings': 'Settings',
 }

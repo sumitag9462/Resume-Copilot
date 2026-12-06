@@ -17,11 +17,8 @@ import {
   Columns,
   Layers,
   Star,
-  DollarSign,
   AlertTriangle,
-  BadgeAlert,
-  ThumbsUp,
-  FileText
+  BadgeAlert
 } from "lucide-react";
 import toast from "react-hot-toast";
 import SkeletonLoader from "./SkeletonLoader";
@@ -160,6 +157,7 @@ const ArenaWorkspace = ({
 
   return (
     <div ref={workspaceRef} className="space-y-8 page-enter scroll-mt-6">
+      {selectedResult?.output?.requiresFactReview && <p role="note">Draft for review. Confirm employers, qualifications and achievements against your own records before copying or downloading.</p>}
       {/* ── SECTION 1: ARENA SCORECARD ── */}
       {compareMode && (
         <motion.section

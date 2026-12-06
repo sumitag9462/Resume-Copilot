@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 
-export default function MagneticButton({ children, className = '', onClick, as = 'button', href, to }) {
+export default function MagneticButton({ children, className = '', onClick, as = 'button', href, to: _to }) {
   const ref = useRef(null);
   const [position, setPosition] = useState({ x: 0, y: 0 });
 

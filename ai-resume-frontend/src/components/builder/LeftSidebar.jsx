@@ -1,6 +1,6 @@
 import React from 'react';
 import { Reorder } from 'framer-motion';
-import { GripVertical, AlertCircle, CheckCircle2, ChevronRight, Plus } from 'lucide-react';
+import { GripVertical, AlertCircle, CheckCircle2, Plus } from 'lucide-react';
 
 export default function LeftSidebar({ sections, activeSection, setActiveSection, setResumeData }) {
   

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Briefcase, Building, MapPin, DollarSign, Target, ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
+import { Building, MapPin, DollarSign, Target, ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import GlassCard from '../ui/GlassCard';
 

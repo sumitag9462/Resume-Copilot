@@ -50,7 +50,13 @@ const resumeSchema = new mongoose.Schema(
   }
 );
 
+resumeSchema.index({ user: 1, deletionPending: 1, createdAt: -1 });
+
 resumeSchema.pre(/^find/, function () {
+  if (!Object.hasOwn(this.getFilter(), 'deletionPending')) this.where({ deletionPending: { $ne: true } });
+});
+
+resumeSchema.pre('countDocuments', function () {
   if (!Object.hasOwn(this.getFilter(), 'deletionPending')) this.where({ deletionPending: { $ne: true } });
 });
 

@@ -2,8 +2,21 @@
   "name": "resume-copilot",
   "private": true,
   "scripts": {
-    "dev": "npm --prefix ai-resume-frontend run dev -- --host 127.0.0.1 --port 3000",
+    "dev": "node scripts/dev.cjs",
     "dev:frontend": "npm --prefix ai-resume-frontend run dev -- --host 127.0.0.1 --port 3000",
-    "dev:backend": "npm --prefix ai-resume-backend run start"
+    "dev:backend": "npm --prefix ai-resume-backend run start",
+    "test:backend": "npm --prefix ai-resume-backend test",
+    "test:frontend": "npm --prefix ai-resume-frontend test",
+    "lint": "npm --prefix ai-resume-frontend run lint",
+    "build": "npm --prefix ai-resume-frontend run build",
+    "test": "npm run test:backend && npm run test:frontend"
+  },
+  "engines": {
+    "node": "24.x",
+    "npm": ">=10"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.62.1"
   }
 }

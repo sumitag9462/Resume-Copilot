@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Send,
   Settings,
   Sparkles,
   Split,
@@ -38,7 +39,8 @@ const navGroups = [
     items: [
       { path: '/resume-boost', label: 'Resume Boost', icon: Sparkles },
       { path: '/cover-letter', label: 'Cover Letters', icon: Mail },
-      { path: '/interview-prep', label: 'Interview Prep', icon: BrainCircuit, badge: 'Soon' },
+      { path: '/outreach', label: 'Cold Outreach', icon: Send },
+      { path: '/interview-prep', label: 'Interview Prep', icon: BrainCircuit },
     ]
   },
   {

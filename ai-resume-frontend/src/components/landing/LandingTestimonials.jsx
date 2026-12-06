@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Star, BadgeCheck, ChevronLeft, ChevronRight } from 'lucide-react';
-import GlassCard from '../ui/GlassCard';
 
 const testimonials = [
   {

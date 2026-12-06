@@ -36,8 +36,8 @@ const protect = async (req, res, next) => {
         return res.status(401).json({ success: false, message: 'Not authorized, user not found' });
       }
 
-      // Invalidate tokens if tokenVersion is behind or issued prior to password change
-      if (decoded.tokenVersion !== undefined && user.tokenVersion !== undefined && decoded.tokenVersion < user.tokenVersion) {
+      // Invalidate tokens if tokenVersion mismatches or issued prior to password change
+      if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
         return res.status(401).json({ success: false, message: 'Session expired due to recent password change. Please log in again.' });
       }
 
@@ -65,9 +65,10 @@ const protect = async (req, res, next) => {
 
 // Guard: ensures account has proven email ownership before accessing workspace data
 const requireVerified = (req, res, next) => {
-  if (req.user && req.user.isVerified === false) {
+  if (!req.user || req.user.isVerified !== true) {
     return res.status(403).json({
       success: false,
+      code: 'VERIFICATION_REQUIRED',
       message: 'Email verification required. Please verify your email before accessing workspace resources.'
     });
   }

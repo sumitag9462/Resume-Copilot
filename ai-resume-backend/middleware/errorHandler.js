@@ -17,6 +17,7 @@
 const redactSensitiveData = (str) => {
   if (typeof str !== 'string') return str;
   return str
+    .replace(/mongodb(?:\+srv)?:\/\/[^@\s]+@/gi, 'mongodb://[REDACTED]@')
     .replace(/(password|token|otp|secret|jwt)\s*[:=]\s*["']?[^"'\s,]+["']?/gi, '$1: [REDACTED]')
     .replace(/bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]');
 };
@@ -40,7 +41,7 @@ const errorHandler = (err, req, res, next) => {
   // ── MONGOOSE: Duplicate key (e.g., email already exists) ──
   // Error code 11000 = MongoDB duplicate key violation
   if (err.code === 11000) {
-    const field = Object.keys(err.keyValue)[0];
+    const field = Object.keys(err.keyValue || {})[0] || 'Field';
     message    = `${field.charAt(0).toUpperCase() + field.slice(1)} already exists`;
     statusCode = 400;
   }
@@ -76,15 +77,21 @@ const errorHandler = (err, req, res, next) => {
 
   // A16: Log safely without blocking sync I/O and without leaking sensitive PII
   if (process.env.NODE_ENV !== 'test') {
-    console.error(JSON.stringify({ requestId: req.requestId, method: req.method, status: statusCode, event: 'request_failed' }));
+    console.error(JSON.stringify({
+      requestId: req.requestId,
+      method: req.method,
+      status: statusCode,
+      event: 'request_failed',
+      detail: redactSensitiveData(String(message)).slice(0, 200)
+    }));
   }
 
   // Send consistent error response
   res.status(statusCode).json({
     success: false,
-    message,
+    message: redactSensitiveData(message),
     // In development, also send the stack trace for debugging
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+    ...(process.env.NODE_ENV === 'development' && { stack: redactSensitiveData(err.stack) })
   });
 };
 

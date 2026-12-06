@@ -520,6 +520,10 @@ Return ONLY a valid JSON object matching this schema:
       return `You are an expert technical recruiter and career coach. Draft a highly targeted cold email and a LinkedIn connection request for the candidate applying to "${companyName}" for the "${targetRole}" role.
 The tone of the messages should be "${tone || 'professional'}".
 
+STRICT FACTUALITY RULES:
+1. Ground all achievements, metrics, skills, and experience strictly in the Resume provided below.
+2. NEVER invent percentages, user counts, revenue figures, or unverified tools.
+
 Resume:
 """
 ${resumeText}

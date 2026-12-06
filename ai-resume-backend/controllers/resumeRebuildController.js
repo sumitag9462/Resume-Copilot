@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const { rebuildResumeService } = require("../services/resumeRebuildService");
 const ResumeBoostHistory = require("../models/ResumeBoostHistory");
 const Resume = require("../models/Resume");
@@ -7,7 +8,7 @@ const Resume = require("../models/Resume");
 // @access  Private
 const rebuildResume = async (req, res) => {
   try {
-    const { resumeText, resumeId, role, jobDescription } = req.body;
+    const { resumeText, resumeId, role, jobDescription } = req.body || {};
 
     if (resumeText !== undefined && typeof resumeText !== 'string') {
       return res.status(400).json({ success: false, message: "Invalid resumeText format. Must be a string." });
@@ -22,12 +23,12 @@ const rebuildResume = async (req, res) => {
     let originalText = resumeText;
 
     // Resolve resumeId if provided
-    if (resumeId) {
-      if (typeof resumeId !== 'string') {
+    if (resumeId !== undefined && resumeId !== null && resumeId !== '') {
+      if (typeof resumeId !== 'string' || !mongoose.Types.ObjectId.isValid(resumeId)) {
         return res.status(400).json({ success: false, message: "Invalid resumeId format." });
       }
       const found = await Resume.findById(resumeId);
-      if (!found) {
+      if (!found || found.deletionPending) {
         return res.status(404).json({ success: false, message: "Selected resume not found." });
       }
       if (found.user.toString() !== req.user._id.toString()) {
@@ -68,7 +69,11 @@ const rebuildResume = async (req, res) => {
     });
   } catch (error) {
     console.error("Rebuild resume error:", error.message);
-    return res.status(500).json({ success: false, message: error.message || "Failed to rebuild resume." });
+    const status = error.statusCode || (error.name === 'CastError' ? 400 : 500);
+    return res.status(status).json({
+      success: false,
+      message: status >= 500 && process.env.NODE_ENV === 'production' ? 'Failed to rebuild resume.' : (error.message || "Failed to rebuild resume.")
+    });
   }
 };
 
@@ -107,6 +112,9 @@ const getRebuildHistory = async (req, res) => {
 // @access  Private
 const deleteRebuildHistory = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid rebuild record ID." });
+    }
     const historyItem = await ResumeBoostHistory.findById(req.params.id);
     if (!historyItem) {
       return res.status(404).json({ success: false, message: "Rebuild record not found." });
@@ -124,7 +132,8 @@ const deleteRebuildHistory = async (req, res) => {
     });
   } catch (error) {
     console.error("Delete rebuild history error:", error.message);
-    return res.status(500).json({ success: false, message: "Failed to delete rebuild record." });
+    const status = error.statusCode || (error.name === 'CastError' ? 400 : 500);
+    return res.status(status).json({ success: false, message: "Failed to delete rebuild record." });
   }
 };
 

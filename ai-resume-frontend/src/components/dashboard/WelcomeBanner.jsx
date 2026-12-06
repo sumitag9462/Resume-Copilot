@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Calendar as CalendarIcon, Clock, ArrowRight, PlayCircle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Sparkles, Calendar as CalendarIcon, Clock, PlayCircle } from 'lucide-react';
+import { motion } from 'framer-motion';
 import GlassCard from '../ui/GlassCard';
-import GradientButton from '../ui/GradientButton';
 import { useAuth } from '../../context/AuthContext';
 
 export default function WelcomeBanner() {

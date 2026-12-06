@@ -3,7 +3,7 @@ import { motion, useInView, AnimatePresence } from 'framer-motion';
 import { 
   BarChart3, LayoutTemplate, Target, Edit3, 
   MessageSquare, History, SplitSquareHorizontal, TrendingUp, 
-  ArrowRight, CheckCircle2, ChevronRight, Lock
+  ArrowRight, CheckCircle2
 } from 'lucide-react';
 import GlassCard from '../ui/GlassCard';
 
@@ -52,7 +52,7 @@ const DemoBuilder = ({ inView }) => {
     <div className="h-48 w-full bg-[#0d0f15]/50 rounded-xl border border-white/5 p-4 flex flex-col gap-2">
       <div className="w-1/2 h-4 bg-white/10 rounded mb-2" />
       <AnimatePresence>
-        {sections.map((sec, i) => (
+        {sections.map((sec) => (
           <motion.div 
             key={sec} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
             className="flex items-center gap-2 text-xs text-slate-300 p-2 bg-white/5 rounded border border-white/5"
@@ -273,7 +273,7 @@ export default function LandingFeatures() {
       {/* Premium Background Effects */}
       <div className="absolute left-0 top-1/4 w-[800px] h-[800px] bg-accent-violet/5 rounded-full blur-[150px] pointer-events-none" />
       <div className="absolute right-0 bottom-1/4 w-[800px] h-[800px] bg-accent-teal/5 rounded-full blur-[150px] pointer-events-none" />
-      <div className="absolute inset-0 bg-[url('/noise.png')] opacity-20 mix-blend-overlay pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.03)_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-6 lg:px-8 relative z-10">
         

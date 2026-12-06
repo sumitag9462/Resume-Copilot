@@ -34,10 +34,11 @@ export const AuthProvider = ({ children }) => {
                 const profile = await authApi.getProfile();
                 if (profile && (profile._id || profile.id)) {
                     const freshUser = {
+                        ...profile,
                         id: profile._id || profile.id,
                         name: profile.name,
                         email: profile.email,
-                        isVerified: profile.isVerified !== false,
+                        isVerified: profile.isVerified === true,
                         photo: profile.photo || ''
                     };
                     localStorage.setItem('user', JSON.stringify(freshUser));
@@ -121,7 +122,36 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const value = { ...authData, login, loginWithGoogle, loginWithToken, logout, updateUser };
+    const refreshUser = async () => {
+        const token = localStorage.getItem('token');
+        if (!token) return null;
+        try {
+            const profile = await authApi.getProfile();
+            if (profile && (profile._id || profile.id)) {
+                const freshUser = {
+                    ...profile,
+                    id: profile._id || profile.id,
+                    name: profile.name,
+                    email: profile.email,
+                    isVerified: profile.isVerified === true,
+                    photo: profile.photo || ''
+                };
+                localStorage.setItem('user', JSON.stringify(freshUser));
+                setAuthData({ user: freshUser, isAuthenticated: true, token, isLoading: false });
+                return freshUser;
+            }
+        } catch (e) {
+            if (e?.response?.status === 401) {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                setAuthData({ user: null, isAuthenticated: false, token: null, isLoading: false });
+            }
+            throw e;
+        }
+        return null;
+    };
+
+    const value = { ...authData, login, loginWithGoogle, loginWithToken, logout, updateUser, refreshUser };
 
     return (
         <AuthContext.Provider value={value}>

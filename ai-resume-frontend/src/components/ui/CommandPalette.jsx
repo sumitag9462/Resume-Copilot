@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { Search, FileText, BrainCircuit, LayoutDashboard, Settings2, Sparkles, Command } from 'lucide-react';
+import { Search, FileText, BrainCircuit, LayoutDashboard, Settings2, Sparkles, Command, Send, Split } from 'lucide-react';
 
 export default function CommandPalette() {
   const [isOpen, setIsOpen] = useState(false);
@@ -15,8 +15,10 @@ export default function CommandPalette() {
     { id: 'copilot', title: 'AI Career Copilot', icon: Sparkles, path: '/copilot', section: 'Tools' },
     { id: 'analyzer', title: 'ATS Analyzer', icon: BrainCircuit, path: '/analyzer', section: 'Tools' },
     { id: 'jd-match', title: 'Job Description Matcher', icon: FileText, path: '/jd-match', section: 'Tools' },
+    { id: 'resume-comparison', title: 'Resume Comparison', icon: Split, path: '/resume-comparison', section: 'Tools' },
     { id: 'resume-boost', title: 'Resume Boost', icon: Sparkles, path: '/resume-boost', section: 'Tools' },
     { id: 'cover-letter', title: 'Cover Letter Generator', icon: FileText, path: '/cover-letter', section: 'Tools' },
+    { id: 'outreach', title: 'Cold Outreach Generator', icon: Send, path: '/outreach', section: 'Tools' },
     { id: 'interview', title: 'Interview Prep', icon: Command, path: '/interview-prep', section: 'Tools' },
     { id: 'settings', title: 'Workspace Settings', icon: Settings2, path: '/settings', section: 'Preferences' },
   ];
@@ -54,6 +56,7 @@ export default function CommandPalette() {
     if (!isOpen) return;
 
     const handleNavigation = (e) => {
+      if (!filteredCommands.length) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelectedIndex(prev => (prev + 1) % filteredCommands.length);
@@ -85,6 +88,9 @@ export default function CommandPalette() {
           />
           
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Workspace command palette"
             initial={{ opacity: 0, scale: 0.95, y: -20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -20 }}
@@ -95,6 +101,7 @@ export default function CommandPalette() {
               <Search className="w-5 h-5 text-slate-400" />
               <input
                 autoFocus
+                aria-label="Search workspace commands"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="What do you need?"
@@ -114,6 +121,7 @@ export default function CommandPalette() {
                 <div className="space-y-1">
                   {filteredCommands.map((cmd, idx) => (
                     <button
+                      type="button"
                       key={cmd.id}
                       onClick={() => handleSelect(cmd.path)}
                       onMouseEnter={() => setSelectedIndex(idx)}

@@ -15,12 +15,12 @@ export default function VerifyEmailPage() {
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(60);
+  const [resendCooldown, setResendCooldown] = useState(searchParams.get('sent') === '1' ? 60 : 0);
   const [isResending, setIsResending] = useState(false);
 
   const inputRefs = useRef([]);
   const navigate = useNavigate();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, loginWithToken } = useAuth();
 
   useEffect(() => {
     if (!email && user?.email) {
@@ -95,10 +95,12 @@ export default function VerifyEmailPage() {
       });
 
       if (res.data.success) {
-        toast.success('Email verified successfully!');
-        if (refreshUser) {
+        if (res.data.token && res.data.user) {
+          loginWithToken(res.data.token, res.data.user);
+        } else if (refreshUser) {
           await refreshUser().catch(() => {});
         }
+        toast.success('Email verified successfully!');
         navigate('/dashboard');
       } else {
         setError(res.data.message || 'Verification failed. Please check the code.');
@@ -159,13 +161,14 @@ export default function VerifyEmailPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-[#111827] dark:text-[#F8FAFC] mb-2">
+          <label htmlFor="otp-digit-0" className="block text-sm font-medium text-[#111827] dark:text-[#F8FAFC] mb-2">
             6-Digit Verification Code
           </label>
           <div className="flex items-center justify-between gap-2" onPaste={handlePaste}>
             {otp.map((digit, i) => (
               <input
                 key={i}
+                id={`otp-digit-${i}`}
                 ref={(el) => (inputRefs.current[i] = el)}
                 type="text"
                 inputMode="numeric"

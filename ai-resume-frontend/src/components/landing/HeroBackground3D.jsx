@@ -68,8 +68,6 @@ export default function HeroBackground3D({ count = 80 }) {
         const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
         if (dist < 2.5) {
-          const alpha = 1.0 - dist / 2.5;
-
           linePositions[vertexpos++] = pa[i * 3];
           linePositions[vertexpos++] = pa[i * 3 + 1];
           linePositions[vertexpos++] = pa[i * 3 + 2];

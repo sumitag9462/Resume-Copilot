@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Sparkles, Wand2, Upload, X, Trash2, Lightbulb, ShieldCheck, ChevronDown, Zap, FileText, CheckCircle, ArrowRight, History, Activity
+  Sparkles, Wand2, Trash2, Lightbulb, ShieldCheck, ChevronDown, Zap, FileText, History, Activity
 } from "lucide-react";
 import toast from "react-hot-toast";
 import DashboardLayout from "../components/layout/DashboardLayout";
@@ -140,7 +140,7 @@ const ResumeBoostPage = () => {
           clearRun(activeFeatureId);
         }
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete record.");
     }
   };
@@ -197,15 +197,23 @@ const ResumeBoostPage = () => {
           </GlassCard>
         </div>
 
-        <GlassCard className="p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex gap-6">
-            <span className="text-xs text-slate-400 font-medium">Readability: <strong className="text-white ml-1 text-[13px]">{output.readabilityScore || 0}/100</strong></span>
-            <span className="text-xs text-slate-400 font-medium">Grammar: <strong className="text-emerald-400 ml-1 text-[13px]">{output.grammarScore || 0}%</strong></span>
-          </div>
-          <span className="rounded-lg bg-white/5 border border-white/10 px-3 py-1 uppercase tracking-widest font-bold text-[10px] text-white shadow-sm">
-            {output.tone} Tone
-          </span>
-        </GlassCard>
+        {(typeof output.readabilityScore === 'number' || typeof output.grammarScore === 'number' || output.tone) && (
+          <GlassCard className="p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex gap-6">
+              {typeof output.readabilityScore === 'number' && (
+                <span className="text-xs text-slate-400 font-medium">Readability: <strong className="text-white ml-1 text-[13px]">{output.readabilityScore}/100</strong></span>
+              )}
+              {typeof output.grammarScore === 'number' && (
+                <span className="text-xs text-slate-400 font-medium">Grammar: <strong className="text-emerald-400 ml-1 text-[13px]">{output.grammarScore}%</strong></span>
+              )}
+            </div>
+            {output.tone && (
+              <span className="rounded-lg bg-white/5 border border-white/10 px-3 py-1 uppercase tracking-widest font-bold text-[10px] text-white shadow-sm">
+                {output.tone} Tone
+              </span>
+            )}
+          </GlassCard>
+        )}
       </div>
     );
   };
@@ -333,6 +341,7 @@ const ResumeBoostPage = () => {
               {/* Mode Toggle */}
               <div className="flex border-b border-white/[0.06] bg-[#0E101A]">
                 <button
+                  type="button"
                   onClick={() => handleToggleSubFeature("boost")}
                   className={`flex-1 flex items-center justify-center gap-2 py-5 text-[12px] uppercase tracking-widest font-bold transition-all ${
                     activeTab === "boost" 
@@ -343,6 +352,7 @@ const ResumeBoostPage = () => {
                   <Sparkles className="h-4 w-4" /> Bullet Boost
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleToggleSubFeature("rebuilder")}
                   className={`flex-1 flex items-center justify-center gap-2 py-5 text-[12px] uppercase tracking-widest font-bold transition-all ${
                     activeTab === "rebuilder" 
@@ -360,10 +370,11 @@ const ResumeBoostPage = () => {
                   {activeTab === "boost" ? (
                     <>
                       <div>
-                        <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                        <label htmlFor="boost-bullet" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                           Original Bullet Point
                         </label>
                         <textarea
+                          id="boost-bullet"
                           rows={5}
                           value={bulletText}
                           onChange={(e) => setBulletText(e.target.value)}
@@ -373,11 +384,12 @@ const ResumeBoostPage = () => {
                         />
                       </div>
                       <div>
-                        <label className="mb-3 flex justify-between items-center text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                        <label htmlFor="boost-role" className="mb-3 flex justify-between items-center text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                           <span>Target Role</span>
                           <span className="text-[9px] border border-white/[0.08] px-2 py-1 rounded-md text-slate-500">OPTIONAL</span>
                         </label>
                         <input
+                          id="boost-role"
                           type="text"
                           value={role}
                           onChange={(e) => setRole(e.target.value)}
@@ -389,10 +401,11 @@ const ResumeBoostPage = () => {
                   ) : (
                     <>
                       <div>
-                        <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                        <label htmlFor="rebuild-role" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                           Target Job Role
                         </label>
                         <input
+                          id="rebuild-role"
                           type="text"
                           value={role}
                           onChange={(e) => setRole(e.target.value)}
@@ -402,11 +415,12 @@ const ResumeBoostPage = () => {
                         />
                       </div>
                       <div>
-                        <label className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                        <label htmlFor="rebuild-resume" className="mb-3 block text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                           Base Resume
                         </label>
                         <div className="relative">
                           <select
+                            id="rebuild-resume"
                             value={selectedResumeId}
                             onChange={(e) => setSelectedResumeId(e.target.value)}
                             className="w-full h-[56px] appearance-none rounded-2xl border border-white/10 bg-white/5 px-4 pr-10 text-[14px] text-white outline-none transition-all focus:border-accent-violet/50 focus:ring-1 focus:ring-accent-violet/50 cursor-pointer shadow-inner"
@@ -421,11 +435,12 @@ const ResumeBoostPage = () => {
                         </div>
                       </div>
                       <div>
-                        <label className="mb-3 flex justify-between items-center text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                        <label htmlFor="rebuild-jd" className="mb-3 flex justify-between items-center text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
                           <span>Target Job Description</span>
                           <span className="text-[9px] border border-[#8FB3FF]/20 px-2 py-1 rounded-md text-[#8FB3FF]">RECOMMENDED</span>
                         </label>
                         <textarea
+                          id="rebuild-jd"
                           rows={6}
                           value={jobDescription}
                           onChange={(e) => setJobDescription(e.target.value)}
@@ -477,22 +492,27 @@ const ResumeBoostPage = () => {
                   {historyList.map((item) => (
                     <div
                       key={item._id}
-                      onClick={() => handleLoadHistoryItem(item)}
-                      className={`group flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer ${
+                      className={`group flex items-center justify-between p-3 rounded-2xl border transition-all ${
                         arenaRun?._id === item._id
                           ? "border-accent-teal/40 bg-accent-teal/10 shadow-[0_0_15px_rgba(46,203,173,0.1)]"
                           : "border-white/[0.04] bg-[#0A0B0F] hover:border-white/[0.15] hover:bg-white/[0.02]"
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadHistoryItem(item)}
+                        className="min-w-0 flex-1 text-left focus:outline-none focus:ring-2 focus:ring-accent-teal rounded-lg px-1 py-0.5"
+                      >
                         <p className={`truncate text-[13px] font-bold ${arenaRun?._id === item._id ? "text-white" : "text-slate-300"}`}>
                           {activeTab === "boost" ? item.input.bulletText : item.input.targetRole}
                         </p>
                         <p className="text-[10px] uppercase font-bold tracking-widest text-slate-500 mt-1.5">{new Date(item.createdAt).toLocaleDateString()}</p>
-                      </div>
+                      </button>
                       <button
+                        type="button"
+                        aria-label="Delete session log"
                         onClick={(e) => handleDeleteHistory(item._id, e)}
-                        className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 p-2 transition-colors rounded-xl hover:bg-white/[0.06]"
+                        className="opacity-70 group-hover:opacity-100 focus:opacity-100 text-slate-500 hover:text-rose-400 p-2 transition-colors rounded-xl hover:bg-white/[0.06]"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

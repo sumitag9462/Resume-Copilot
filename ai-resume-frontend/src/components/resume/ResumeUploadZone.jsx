@@ -82,6 +82,8 @@ const ResumeUploadZone = ({ onUpload, uploading = false }) => {
         >
           <input
             ref={inputRef}
+            id="resume-file-input"
+            aria-label="Upload PDF or DOCX resume"
             type="file"
             accept=".pdf,.docx"
             onChange={onInputChange}
@@ -127,6 +129,8 @@ const ResumeUploadZone = ({ onUpload, uploading = false }) => {
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Remove selected file"
             onClick={clearFile}
             className="p-2 hover:bg-red-500/10 rounded-lg text-text-secondary hover:text-red-400 transition-colors"
           >
@@ -144,6 +148,7 @@ const ResumeUploadZone = ({ onUpload, uploading = false }) => {
 
       {file && (
         <button
+          type="button"
           onClick={handleUpload}
           disabled={uploading}
           className="btn-primary w-full py-3 text-base rounded-full bg-gradient-to-r from-accent-violet to-accent-teal text-white shadow-[0_12px_30px_rgba(124,111,247,0.25)] hover:opacity-95 transition"

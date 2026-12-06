@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Eye, EyeOff, Github, Linkedin, Mail, CheckCircle2, ArrowRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import { motion } from 'framer-motion';
 
 // Premium Animated Floating Input field
 export const FloatingInput = ({ label, type = "text", value, onChange, name, required, icon: Icon, minLength, title, readOnly }) => {
@@ -290,7 +290,7 @@ export const AuthLayout = ({ children }) => {
         {/* Background Mesh */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(124,92,252,0.15),transparent_50%)] pointer-events-none" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,rgba(0,212,170,0.1),transparent_50%)] pointer-events-none" />
-        <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.15] mix-blend-overlay pointer-events-none" />
+        <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.03)_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
         
         {/* Top Logo */}
         <div className="relative z-10 flex items-center gap-3">

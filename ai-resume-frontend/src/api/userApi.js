@@ -1,5 +1,8 @@
 import apiClient from './axiosConfig';
 
+const extractError = (error, fallback) =>
+    error.response?.data?.message || error.response?.data?.error || fallback;
+
 export const userApi = {
     // Update user profile
     updateProfile: async (profileData) => {
@@ -9,7 +12,7 @@ export const userApi = {
         } catch (error) {
             return {
                 success: false,
-                error: error.response?.data?.error || 'Failed to update profile'
+                error: extractError(error, 'Failed to update profile')
             };
         }
     },
@@ -22,7 +25,7 @@ export const userApi = {
         } catch (error) {
             return {
                 success: false,
-                error: error.response?.data?.error || 'Failed to update password'
+                error: extractError(error, 'Failed to update password')
             };
         }
     },
@@ -35,7 +38,7 @@ export const userApi = {
         } catch (error) {
             return {
                 success: false,
-                error: error.response?.data?.error || 'Failed to update AI settings'
+                error: extractError(error, 'Failed to update AI settings')
             };
         }
     },
@@ -48,7 +51,7 @@ export const userApi = {
         } catch (error) {
             return {
                 success: false,
-                error: error.response?.data?.error || 'Failed to update notification settings'
+                error: extractError(error, 'Failed to update notification settings')
             };
         }
     }

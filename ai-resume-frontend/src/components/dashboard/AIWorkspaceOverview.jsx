@@ -1,5 +1,5 @@
 import React from 'react';
-import { TrendingUp, Award, Briefcase, FileText, ChevronRight, Zap } from 'lucide-react';
+import { TrendingUp, Award, Briefcase, FileText, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
 import GlassCard from '../ui/GlassCard';
 import { AreaChart, Area, ResponsiveContainer } from 'recharts';

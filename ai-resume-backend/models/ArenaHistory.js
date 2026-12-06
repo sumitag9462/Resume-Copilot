@@ -62,6 +62,10 @@ const arenaHistorySchema = new mongoose.Schema(
       ref: 'User',
       required: true
     },
+    sourceResumes: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Resume'
+    }],
     feature: {
       type: String,
       required: true // e.g. 'ats_analysis', 'jd_match', etc.
@@ -105,5 +109,9 @@ const arenaHistorySchema = new mongoose.Schema(
 arenaHistorySchema.index({ userId: 1, feature: 1, createdAt: -1 });
 arenaHistorySchema.index({ userId: 1, cacheKey: 1, createdAt: -1 });
 arenaHistorySchema.index({ userId: 1, createdAt: -1 });
+arenaHistorySchema.index({ userId: 1, sourceResumes: 1 });
+arenaHistorySchema.index({ userId: 1, 'input.resumeId': 1 });
+arenaHistorySchema.index({ userId: 1, 'input.resumeIdA': 1 });
+arenaHistorySchema.index({ userId: 1, 'input.resumeIdB': 1 });
 
 module.exports = mongoose.models.ArenaHistory || mongoose.model('ArenaHistory', arenaHistorySchema);

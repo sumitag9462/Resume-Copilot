@@ -11,6 +11,11 @@
  * @param {number} executionTime The execution time in ms
  * @returns {object} The scores object
  */
+const finiteClamped = (val) => {
+  if (typeof val !== "number" || !Number.isFinite(val)) return null;
+  return Math.min(100, Math.max(0, Math.round(val)));
+};
+
 const scoreOutput = (feature, output, executionTime) => {
   if (!output || typeof output !== "object") {
     return {
@@ -30,72 +35,69 @@ const scoreOutput = (feature, output, executionTime) => {
   let grammar = 100;
   if (Array.isArray(output.grammarIssues)) {
     grammar = Math.max(20, 100 - (output.grammarIssues.length * 15));
-  } else if (typeof output.grammarScore === "number") {
-    grammar = Math.min(100, Math.max(0, output.grammarScore));
+  } else if (finiteClamped(output.grammarScore) !== null) {
+    grammar = finiteClamped(output.grammarScore);
   }
 
   // 2. Readability Score
-  let readability = null;
-  if (typeof output.readabilityScore === "number") {
-    readability = Math.min(100, Math.max(0, output.readabilityScore));
-  } else if (typeof output.readability === "number") {
-    readability = Math.min(100, Math.max(0, output.readability));
-  }
+  let readability = finiteClamped(output.readabilityScore) ?? finiteClamped(output.readability);
 
   // 3. Keyword Density / Match
-  let keywordDensity = null;
-  if (typeof output.keywordCoverage === "number") {
-    keywordDensity = Math.min(100, Math.max(0, output.keywordCoverage));
-  } else if (typeof output.matchScore === "number") {
-    keywordDensity = Math.min(100, Math.max(0, output.matchScore));
-  } else if (Array.isArray(output.matchedSkills) && Array.isArray(output.missingSkills)) {
-    const total = output.matchedSkills.length + output.missingSkills.length;
-    keywordDensity = total > 0 ? Math.round((output.matchedSkills.length / total) * 100) : 50;
-  } else if (Array.isArray(output.missingKeywords)) {
-    keywordDensity = Math.max(20, 100 - (output.missingKeywords.length * 8));
+  let keywordDensity = finiteClamped(output.keywordCoverage) ?? finiteClamped(output.matchScore);
+  if (keywordDensity === null) {
+    if (Array.isArray(output.matchedSkills) && Array.isArray(output.missingSkills)) {
+      const total = output.matchedSkills.length + output.missingSkills.length;
+      keywordDensity = total > 0 ? Math.round((output.matchedSkills.length / total) * 100) : 50;
+    } else if (Array.isArray(output.missingKeywords)) {
+      keywordDensity = Math.max(20, 100 - (output.missingKeywords.length * 8));
+    }
   }
 
   // 4. ATS Optimization
-  let ats = null;
-  if (typeof output.atsScore === "number") {
-    ats = Math.min(100, Math.max(0, output.atsScore));
-  } else if (typeof output.improvedATS === "number") {
-    ats = Math.min(100, Math.max(0, output.improvedATS));
-  } else if (typeof output.matchScore === "number") {
-    ats = Math.min(100, Math.max(0, output.matchScore));
-  } else if (typeof output.hiringFitScore === "number") {
-    ats = Math.min(100, Math.max(0, output.hiringFitScore));
-  }
+  const ats = finiteClamped(output.atsScore)
+    ?? finiteClamped(output.improvedATS)
+    ?? finiteClamped(output.matchScore)
+    ?? finiteClamped(output.hiringFitScore);
 
   // 5. Professional Tone & Recruiter Score
-  let professionalism = null;
-  if (typeof output.professionalismScore === "number") {
-    professionalism = Math.min(100, Math.max(0, output.professionalismScore));
-  }
+  const professionalism = finiteClamped(output.professionalismScore);
 
   // 6. Completeness
   // Fields where an empty array means "good" (no issues found), not "data missing".
   const positiveEmptyFields = new Set(['grammarIssues', 'missingKeywords', 'weaknesses']);
   let emptyFields = 0;
   let totalFields = 0;
-  const traverse = (obj, parentKey) => {
-    for (let key in obj) {
-      if (obj.hasOwnProperty(key)) {
+  const visited = new WeakSet();
+  const traverse = (obj) => {
+    if (!obj || typeof obj !== 'object' || visited.has(obj)) return;
+    visited.add(obj);
+    for (const key in obj) {
+      if (Object.prototype.hasOwnProperty.call(obj, key)) {
+        const value = obj[key];
         totalFields++;
-        if (obj[key] === null || obj[key] === undefined || obj[key] === "") {
+        if (value === null || value === undefined || value === "") {
           emptyFields++;
-        } else if (Array.isArray(obj[key]) && obj[key].length === 0) {
-          // Only count as empty if this isn't a "positive when empty" field
-          if (!positiveEmptyFields.has(key)) {
-            emptyFields++;
+        } else if (Array.isArray(value)) {
+          if (value.length === 0) {
+            // Only count as empty if this isn't a "positive when empty" field
+            if (!positiveEmptyFields.has(key)) {
+              emptyFields++;
+            }
+          } else {
+            // Inspect nested objects inside arrays without inflating field totals with primitive array items
+            for (const item of value) {
+              if (item && typeof item === 'object' && !Array.isArray(item)) {
+                traverse(item);
+              }
+            }
           }
-        } else if (typeof obj[key] === "object") {
-          traverse(obj[key], key);
+        } else if (typeof value === "object") {
+          traverse(value);
         }
       }
     }
   };
-  traverse(output, null);
+  traverse(output);
   const completeness = totalFields > 0 ? Math.round(((totalFields - emptyFields) / totalFields) * 100) : 90;
 
   // 7. Practicality (Specific Actionable suggestions)
@@ -113,10 +115,9 @@ const scoreOutput = (feature, output, executionTime) => {
   const scoreKeywords = keywordDensity ?? 0;
   const scoreProfessionalism = professionalism ?? 0;
 
-  // Overall Score (Prefer model's explicit score; otherwise weighted average of measurements)
-  const overall = typeof output.overallScore === 'number'
-    ? output.overallScore
-    : Math.round(
+  // Overall Score (Prefer valid model explicit score clamped to 0..100; otherwise weighted average)
+  const overall = finiteClamped(output.overallScore)
+    ?? Math.round(
         (grammar * 0.15) +
         (scoreReadability * 0.15) +
         (scoreKeywords * 0.15) +
@@ -135,7 +136,7 @@ const scoreOutput = (feature, output, executionTime) => {
     completeness,
     practicality,
     overall,
-    modelReportedScore: output.atsScore ?? output.matchScore ?? output.overallScore ?? null
+    modelReportedScore: finiteClamped(output.atsScore) ?? finiteClamped(output.matchScore) ?? finiteClamped(output.overallScore) ?? null
   };
 };
 

@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 const WorkspaceLayout = ({ 
   left, 
   right, 
-  isEmpty = false 
+  isEmpty: _isEmpty = false 
 }) => (
   <motion.div
     initial={{ opacity: 0 }}

@@ -431,7 +431,7 @@ describe('Resume Copilot Backend API - Comprehensive Test Suite', () => {
       expect(otpReqRes.body.success).toBe(true);
 
       const otpDoc = await OTP.findOne({ email }).sort({ createdAt: -1 });
-      expect(otpDoc).toBeDefined();
+      expect(otpDoc).not.toBeNull();
       expect(otpDoc.otpHash).toBeDefined();
 
       const otp = _getLastTestOtp(email);
@@ -547,7 +547,7 @@ describe('Resume Copilot Backend API - Comprehensive Test Suite', () => {
 
       // Verify token is in blocklist
       const blocked = await TokenBlocklist.findOne({ token });
-      expect(blocked).toBeDefined();
+      expect(blocked).not.toBeNull();
 
       // Subsequent access using revoked token must be rejected
       const meRes = await request(app)
@@ -574,7 +574,7 @@ describe('Resume Copilot Backend API - Comprehensive Test Suite', () => {
       expect(forgotRes.status).toBe(200);
 
       const otpDoc = await OTP.findOne({ email: 'resetme@example.com' }).sort({ createdAt: -1 });
-      expect(otpDoc).toBeDefined();
+      expect(otpDoc).not.toBeNull();
       expect(otpDoc.otpHash).toBeDefined();
 
       const otp = _getLastTestOtp('resetme@example.com');
@@ -708,15 +708,17 @@ describe('Resume Copilot Backend API - Comprehensive Test Suite', () => {
       const tempTxt = path.join(__dirname, 'fixtures', 'dummy.txt');
       fs.writeFileSync(tempTxt, 'Hello plain text file');
 
-      const response = await request(app)
-        .post('/api/resume/upload')
-        .set('Authorization', `Bearer ${token}`)
-        .attach('resume', tempTxt, { filename: 'dummy.txt', contentType: 'text/plain' });
+      try {
+        const response = await request(app)
+          .post('/api/resume/upload')
+          .set('Authorization', `Bearer ${token}`)
+          .attach('resume', tempTxt, { filename: 'dummy.txt', contentType: 'text/plain' });
 
-      expect(response.status).toBe(500);
-      expect(response.body.message).toMatch(/Invalid file type/);
-
-      fs.unlinkSync(tempTxt);
+        expect(response.status).toBe(400);
+        expect(response.body.message).toMatch(/Invalid file type/);
+      } finally {
+        fs.rmSync(tempTxt, { force: true });
+      }
     });
 
     test('POST /api/resume/upload rejects unreadable / empty resume text (< 50 characters)', async () => {
@@ -1291,7 +1293,7 @@ describe('Resume Copilot Backend API - Comprehensive Test Suite', () => {
 
       expect(goodRes.status).toBe(201);
       expect(goodRes.body.message).toMatch(/submitted successfully/);
-      expect(await ContactQuery.findOne({ email: 'jane@example.com' })).toBeDefined();
+      expect(await ContactQuery.findOne({ email: 'jane@example.com' })).not.toBeNull();
     });
   });
 
@@ -2624,5 +2626,183 @@ describe('December remediation integration regressions', () => {
     expect((await request(app).put(route).set(headers).send({messages:[]})).status).toBe(409);
     const detail=await request(app).get(route).set(headers);
     expect(detail.body.messages.map(m=>m.id)).toEqual(['turn-a','turn-a:reply','turn-b','turn-b:reply']);
+  });
+
+  test('E1/E7/E8/E11/E2 hardening regressions: ownership during pending delete, query validation, OTP failure recovery, tokenVersion, and idempotent chat updates', async () => {
+    const owner = await createUserAndToken('pending_del_owner@example.invalid');
+    const intruder = await createUserAndToken('pending_del_intruder@example.invalid');
+    const upload = await request(app)
+      .post('/api/resume/upload')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .attach('resume', samplePdfPath, { filename: 'owned.pdf', contentType: 'application/pdf' });
+    const resumeId = upload.body.resume._id;
+    await Resume.updateOne({ _id: resumeId }, { $set: { deletionPending: true } });
+
+    const intruderDel = await request(app)
+      .delete(`/api/resume/${resumeId}`)
+      .set('Authorization', `Bearer ${intruder.token}`);
+    expect(intruderDel.status).toBe(403);
+
+    const InterviewHistory = require('../models/InterviewHistory');
+    const ambiguous = await InterviewHistory.create({
+      userId: owner.user._id,
+      resume: 'raw legacy text without sourceResume ObjectId',
+      role: 'Legacy Engineer',
+      questions: []
+    });
+
+    const { reconcile } = require('../scripts/reconcileResumes');
+    const drySummary = await reconcile({ apply: false });
+    expect(drySummary.pendingResumes).toBeGreaterThanOrEqual(1);
+    expect(drySummary.interviewAmbiguous).toBeGreaterThanOrEqual(1);
+    await reconcile({ apply: true });
+    expect(await Resume.countDocuments({ _id: resumeId, deletionPending: true })).toBe(0);
+    // Ambiguous provenance records are reported and preserved rather than blindly deleted
+    expect(await InterviewHistory.countDocuments({ _id: ambiguous._id })).toBe(1);
+
+    // E7: Operator/array injection in arena history filter is rejected with 400
+    const badFilter = await request(app)
+      .get('/api/arena/history?feature[$ne]=ats_analysis')
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(badFilter.status).toBe(400);
+    const arrayFilter = await request(app)
+      .get('/api/arena/history?feature=ats_analysis&feature=jd_match')
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(arrayFilter.status).toBe(400);
+
+    // E11: tokenVersion mismatch is rejected with 401
+    await User.updateOne({ _id: owner.user._id }, { $set: { tokenVersion: 5 } });
+    const staleRes = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(staleRes.status).toBe(401);
+
+    // E2: Idempotent duplicate newMessage turn returns 200 without duplicate messages
+    const sessionRes = await request(app)
+      .post('/api/copilot/sessions')
+      .set('Authorization', `Bearer ${intruder.token}`)
+      .send({ title: 'Idempotency' });
+    const sid = sessionRes.body._id;
+    const msgPayload = { newMessage: { id: 'msg-1', role: 'user', content: 'Hello', status: 'complete' } };
+    const firstPut = await request(app).put(`/api/copilot/sessions/${sid}`).set('Authorization', `Bearer ${intruder.token}`).send(msgPayload);
+    const secondPut = await request(app).put(`/api/copilot/sessions/${sid}`).set('Authorization', `Bearer ${intruder.token}`).send(msgPayload);
+    expect(firstPut.status).toBe(200);
+    expect(secondPut.status).toBe(200);
+    expect(secondPut.body.messages.filter(m => m.id === 'msg-1')).toHaveLength(1);
+  });
+
+  test('Independent audit regressions: real OTP delivery failure recovery, password-change token issuance, copilot pending-delete & history normalization, and interview truncation notice', async () => {
+    // 1. Real OTP delivery failure (502) deletes newly created OTP so immediate retry isn't blocked by cooldown
+    const failEmail = 'otp-delivery-fail@example.invalid';
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevBrevo = process.env.BREVO_API_KEY;
+    const prevUser = process.env.EMAIL_USER;
+    const prevPass = process.env.EMAIL_PASS;
+    delete process.env.BREVO_API_KEY;
+    delete process.env.EMAIL_USER;
+    delete process.env.EMAIL_PASS;
+    process.env.NODE_ENV = 'production';
+    try {
+      const regFail = await request(app)
+        .post('/api/auth/register')
+        .send({ name: 'Fail Mail User', email: failEmail, password: 'ValidPassword123' });
+      expect(regFail.status).toBe(502);
+      expect(regFail.body.requiresVerification).toBe(true);
+      expect(await OTP.countDocuments({ email: failEmail })).toBe(0);
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      if (prevBrevo) process.env.BREVO_API_KEY = prevBrevo;
+      if (prevUser) process.env.EMAIL_USER = prevUser;
+      if (prevPass) process.env.EMAIL_PASS = prevPass;
+    }
+    const immediateResend = await request(app).post('/api/auth/request-email-otp').send({ email: failEmail });
+    expect(immediateResend.status).toBe(200);
+
+    // 2. Password update returns fresh token while revoking previous token
+    const pwSession = await createUserAndToken('pw-refresh@example.invalid', 'PW User', 'OriginalPassword123');
+    const pwRes = await request(app)
+      .put('/api/user/password')
+      .set('Authorization', `Bearer ${pwSession.token}`)
+      .send({ currentPassword: 'OriginalPassword123', newPassword: 'UpdatedPassword123' });
+    expect(pwRes.status).toBe(200);
+    expect(typeof pwRes.body.token).toBe('string');
+    const oldTokenRes = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${pwSession.token}`);
+    expect(oldTokenRes.status).toBe(401);
+    const freshTokenRes = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${pwRes.body.token}`);
+    expect(freshTokenRes.status).toBe(200);
+
+    // 3. Copilot rejects deletionPending resume without destroying existing conversation, and keeps alternating history
+    const { token } = await createUserAndToken('copilot-audit@example.invalid');
+    const headers = { Authorization: `Bearer ${token}` };
+    const up = await request(app).post('/api/resume/upload').set(headers).attach('resume', samplePdfPath);
+    const resumeId = up.body.resume._id;
+    await Resume.updateOne({ _id: resumeId }, { $set: { deletionPending: true } });
+
+    const sess = await request(app).post('/api/copilot/sessions').set(headers).send({ title: 'Keep Me' });
+    const switchRes = await request(app).put(`/api/copilot/sessions/${sess.body._id}`).set(headers).send({ sourceResume: resumeId });
+    expect(switchRes.status).toBe(404);
+    expect((await request(app).get(`/api/copilot/sessions/${sess.body._id}`).set(headers)).status).toBe(200);
+
+    const streamPending = await request(app)
+      .post('/api/copilot/chat')
+      .set(headers)
+      .send({ sourceResume: resumeId, messages: [{ role: 'user', content: 'Review my resume' }] });
+    expect(streamPending.status).toBe(404);
+
+    // Alternating history check when a previous turn left user + failed empty reply
+    const CopilotSession = require('../models/CopilotSession');
+    await CopilotSession.updateOne({ _id: sess.body._id }, {
+      $push: { messages: [
+        { id: 'u1', role: 'user', content: 'Failed question', status: 'complete' },
+        { id: 'u1:reply', role: 'assistant', content: '', status: 'failed' }
+      ] }
+    });
+    const { getGenAIInstance } = require('../services/KeyManager');
+    let observedHistory = null;
+    const prevGetGenAI = getGenAIInstance;
+    const KeyManager = require('../services/KeyManager');
+    const spy = jest.spyOn(KeyManager, 'getGenAIInstance').mockReturnValue({
+      getGenerativeModel: () => ({
+        startChat: ({ history }) => {
+          observedHistory = history;
+          return { sendMessageStream: async () => ({ stream: [{ text: () => 'Recovered reply' }] }) };
+        }
+      })
+    });
+    try {
+      const followUp = await request(app)
+        .post('/api/copilot/chat')
+        .set(headers)
+        .send({ sessionId: sess.body._id, messages: [{ role: 'user', id: 'u2', content: 'Next question' }] });
+      expect(followUp.status).toBe(200);
+      expect(observedHistory).toEqual([]);
+    } finally {
+      spy.mockRestore();
+      expect(typeof prevGetGenAI).toBe('function');
+    }
+
+    // 4. Interview prep surfaces truncationNotice when resume > 25,000 chars
+    const genSpy = jest.spyOn(KeyManager, 'getGenAIInstance').mockReturnValue({
+      getGenerativeModel: () => ({
+        generateContent: async () => ({
+          response: {
+            text: () => JSON.stringify({
+              questions: [{ type: 'Technical', difficulty: 'Medium', question: 'Q?', expectedAnswer: 'A.' }]
+            })
+          }
+        })
+      })
+    });
+    try {
+      const longRes = await request(app)
+        .post('/api/interview/generate')
+        .set(headers)
+        .send({ resume: 'x'.repeat(25050), role: 'Backend Engineer' });
+      expect(longRes.status).toBe(201);
+      expect(longRes.body.isTruncated).toBe(true);
+      expect(longRes.body.truncationNotice).toMatch(/25000/);
+    } finally {
+      genSpy.mockRestore();
+    }
   });
 });

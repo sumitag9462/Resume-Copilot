@@ -1,5 +1,5 @@
 import React from 'react';
-import { MapPin, DollarSign, Target, Sparkles, Building2, ChevronRight } from 'lucide-react';
+import { MapPin, DollarSign, Sparkles, Building2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function JobCard({ job, isActive, onClick }) {

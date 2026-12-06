@@ -58,6 +58,8 @@ export default function CopilotLayout({
       {/* Floating Toggle Buttons - always visible when panels are closed */}
       {!leftOpen && (
         <button
+          type="button"
+          aria-label="Open conversation history"
           onClick={() => setLeftOpen(true)}
           className="absolute left-3 top-4 z-20 p-2 rounded-xl bg-[#181C24]/90 border border-white/[0.08] text-text-muted hover:text-text-primary backdrop-blur-md transition-all shadow-lg"
         >
@@ -67,6 +69,8 @@ export default function CopilotLayout({
 
       {!rightOpen && (
         <button
+          type="button"
+          aria-label="Open context panel"
           onClick={() => setRightOpen(true)}
           className="absolute right-3 top-4 z-20 p-2 rounded-xl bg-[#181C24]/90 border border-white/[0.08] text-text-muted hover:text-text-primary backdrop-blur-md transition-all shadow-lg"
         >
@@ -91,8 +95,10 @@ export default function CopilotLayout({
         {/* Close Button overlay for left panel */}
         {leftOpen && (
           <button
+            type="button"
+            aria-label="Close conversation history"
             onClick={() => setLeftOpen(false)}
-            className="absolute -right-4 top-4 z-50 p-1.5 rounded-lg bg-[#181C24] border border-white/[0.08] text-text-muted hover:text-white shadow-xl opacity-100 lg:opacity-0 lg:hover:opacity-100 transition-opacity"
+            className="absolute -right-4 top-4 z-50 p-1.5 rounded-lg bg-[#181C24] border border-white/[0.08] text-text-muted hover:text-white shadow-xl opacity-100 lg:opacity-0 lg:hover:opacity-100 lg:focus:opacity-100 transition-opacity"
           >
             {isMobile ? <X className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
           </button>
@@ -111,8 +117,10 @@ export default function CopilotLayout({
         {/* Close Button overlay for right panel */}
         {rightOpen && (
           <button
+            type="button"
+            aria-label="Close context panel"
             onClick={() => setRightOpen(false)}
-            className="absolute -left-4 top-4 z-50 p-1.5 rounded-lg bg-[#181C24] border border-white/[0.08] text-text-muted hover:text-white shadow-xl opacity-100 lg:opacity-0 lg:hover:opacity-100 transition-opacity"
+            className="absolute -left-4 top-4 z-50 p-1.5 rounded-lg bg-[#181C24] border border-white/[0.08] text-text-muted hover:text-white shadow-xl opacity-100 lg:opacity-0 lg:hover:opacity-100 lg:focus:opacity-100 transition-opacity"
           >
              {isMobile ? <X className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
           </button>

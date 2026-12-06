@@ -2,7 +2,7 @@ import { getResumeFile } from '../api/resumeApi';
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Files, Trash2, ScanText, Briefcase, FileText, Clock, UploadCloud, HardDrive, AlertCircle, Plus, ChevronRight, CheckCircle2, File, X } from 'lucide-react'
+import { Files, Trash2, ScanText, Briefcase, FileText, Clock, HardDrive, Plus, File, X } from 'lucide-react'
 import DashboardLayout from '../components/layout/DashboardLayout'
 import ResumeUploadZone from '../components/resume/ResumeUploadZone'
 import { getAllResumes, uploadResume, deleteResume } from '../api/resumeApi'
@@ -115,7 +115,7 @@ const ResumesPage = () => {
               className="overflow-hidden z-10 relative"
             >
               <GlassCard className="p-8 lg:p-12 border border-accent-violet/30 shadow-[0_0_50px_rgba(124,111,247,0.15)] relative overflow-hidden group">
-                <div className="absolute inset-0 bg-[url('/noise.png')] opacity-10 mix-blend-overlay pointer-events-none" />
+                <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.03)_1px,transparent_1px)] [background-size:20px_20px] pointer-events-none" />
                 <div className="absolute -top-40 -right-40 w-80 h-80 bg-accent-violet/20 blur-[100px] rounded-full pointer-events-none transition-transform duration-700 group-hover:scale-150 group-hover:bg-accent-violet/30" />
                 <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-accent-teal/20 blur-[100px] rounded-full pointer-events-none transition-transform duration-700 group-hover:scale-150 group-hover:bg-accent-teal/30" />
                 
@@ -185,12 +185,21 @@ const ResumesPage = () => {
                         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.02] shadow-inner transition-colors duration-500 group-hover:border-accent-violet/50 group-hover:bg-accent-violet/10 group-hover:shadow-[0_0_20px_rgba(124,111,247,0.2)]">
                           <Files className="h-6 w-6 text-slate-400 transition-colors duration-500 group-hover:text-accent-violet-light" />
                         </div>
-                        <div className="flex flex-col items-end gap-2">
-                           <button type="button" onClick={() => download(resume)}>Download original</button>
+                        <div className="flex items-center gap-2">
                            <button
+                             type="button"
+                             aria-label={`Download ${resume.originalName}`}
+                             onClick={() => download(resume)}
+                             className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                           >
+                             Download original
+                           </button>
+                           <button
+                            type="button"
+                            aria-label={`Delete ${resume.originalName}`}
                             onClick={() => handleDelete(resume._id, resume.originalName)}
                             disabled={deleting === resume._id}
-                            className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-slate-500 opacity-0 transition-all group-hover:opacity-100 focus:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30"
+                            className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-slate-400 opacity-80 lg:opacity-0 transition-all group-hover:opacity-100 focus:opacity-100 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30"
                             title="Delete resume"
                           >
                             {deleting === resume._id

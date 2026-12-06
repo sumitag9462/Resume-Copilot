@@ -24,8 +24,9 @@ const storage = multer.diskStorage({
     cb(null, uploadDir);
   },
   filename: function (req, file, cb) {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const safeExt = ext === '.docx' ? '.docx' : '.pdf';
+    const safeExt = file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      ? '.docx'
+      : '.pdf';
     // Use cryptographically secure UUID to prevent filename collision or predictable enumeration
     const uniqueName = `${crypto.randomUUID()}${safeExt}`;
     cb(null, uniqueName);
@@ -42,7 +43,9 @@ const fileFilter = (req, file, cb) => {
   if (allowedMimeTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error('Invalid file type. Only PDF and DOCX are allowed.'), false);
+    const err = new Error('Invalid file type. Only PDF and DOCX are allowed.');
+    err.statusCode = 400;
+    cb(err, false);
   }
 };
 

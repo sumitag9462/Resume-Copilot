@@ -20,6 +20,8 @@
 //   GET      /api/analysis/:id             → getAnalysisById()
 // ============================================================
 
+const crypto    = require('crypto');
+const mongoose  = require('mongoose');
 const Analysis  = require('../models/Analysis');
 const ArenaHistory = require('../models/ArenaHistory');
 const Resume    = require('../models/Resume');
@@ -29,12 +31,18 @@ const {
   generateCoverLetter,
 } = require('../services/geminiService');
 
+const hashText = (value = '') => crypto.createHash('sha256').update(String(value)).digest('hex');
 
 // ── HELPER: fetch resume and verify ownership ────────────────
 // Used by every controller to DRY up the "find + auth check" logic.
 const getOwnedResume = async (resumeId, userId) => {
+  if (typeof resumeId !== 'string' || !mongoose.Types.ObjectId.isValid(resumeId)) {
+    const err = new Error('Invalid resumeId format');
+    err.statusCode = 400;
+    throw err;
+  }
   const resume = await Resume.findById(resumeId);
-  if (!resume) {
+  if (!resume || resume.deletionPending) {
     const err = new Error('Resume not found');
     err.statusCode = 404;
     throw err;
@@ -65,8 +73,14 @@ const assertShape = (obj, requiredKeys) => {
   }
 };
 
-const findCachedAnalysis = async (query) => {
-  return Analysis.findOne(query).sort({ createdAt: -1 });
+const findCachedAnalysis = async (query, resumeText) => {
+  const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const resumeHash = hashText(resumeText);
+  return Analysis.findOne({
+    ...query,
+    createdAt: { $gte: last24h },
+    $or: [{ resumeHash }, { resumeHash: { $exists: false } }]
+  }).sort({ createdAt: -1 });
 };
 
 
@@ -78,7 +92,8 @@ const findCachedAnalysis = async (query) => {
 // ─────────────────────────────────────────────────────────────
 const runATSAnalysis = async (req, res, next) => {
   try {
-    const resumeId = req.body.resumeId || req.params.id;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const resumeId = body.resumeId || req.params.id;
 
     if (!resumeId) {
       return res.status(400).json({ success: false, message: 'resumeId is required' });
@@ -91,9 +106,9 @@ const runATSAnalysis = async (req, res, next) => {
       resume: resume._id,
       user: req.user._id,
       type: 'ats_analysis'
-    });
+    }, resume.extractedText);
 
-    if (cachedAnalysis && !req.body.forceRefresh) {
+    if (cachedAnalysis && !body.forceRefresh) {
       return res.status(200).json({
         success: true,
         message: 'Using cached ATS analysis',
@@ -112,6 +127,7 @@ const runATSAnalysis = async (req, res, next) => {
       resume:          resume._id,
       user:            req.user._id,
       type:            'ats_analysis',
+      resumeHash:      hashText(resume.extractedText),
       atsScore:        aiResult.atsScore,
       overallScore:    aiResult.overallScore,
       missingKeywords: aiResult.missingKeywords || [],
@@ -143,7 +159,8 @@ const runATSAnalysis = async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────
 const matchWithJob = async (req, res, next) => {
   try {
-    const { resumeId, jobDescription } = req.body;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const { resumeId, jobDescription } = body;
 
     if (!resumeId || !jobDescription || typeof jobDescription !== 'string') {
       return res.status(400).json({
@@ -167,9 +184,9 @@ const matchWithJob = async (req, res, next) => {
       user: req.user._id,
       type: 'jd_match',
       jobDescription: normalizedJD,  // query with trimmed text
-    });
+    }, resume.extractedText);
 
-    if (cachedAnalysis && !req.body.forceRefresh) {
+    if (cachedAnalysis && !body.forceRefresh) {
       return res.status(200).json({
         success: true,
         message: 'Using cached JD match analysis',
@@ -189,6 +206,7 @@ const matchWithJob = async (req, res, next) => {
       resume:          resume._id,
       user:            req.user._id,
       type:            'jd_match',
+      resumeHash:      hashText(resume.extractedText),
       jobDescription:  normalizedJD,   // save trimmed text to match cache key
       matchScore:      aiResult.matchScore,
       skillCoverage:   aiResult.skillCoverage,
@@ -221,12 +239,13 @@ const matchWithJob = async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────
 const createCoverLetter = async (req, res, next) => {
   try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
     const {
       resumeId,
       companyName,
       jobDescription,
       style = 'professional',
-    } = req.body;
+    } = body;
 
     if (!resumeId || typeof companyName !== 'string' || typeof jobDescription !== 'string') {
       return res.status(400).json({
@@ -243,9 +262,24 @@ const createCoverLetter = async (req, res, next) => {
       });
     }
 
-    const resume = await getOwnedResume(resumeId, req.user._id);
     const normalizedJD = jobDescription.trim();
     const normalizedCompany = companyName.trim();
+
+    if (!normalizedCompany || normalizedCompany.length > 120) {
+      return res.status(400).json({
+        success: false,
+        message: 'companyName must be between 1 and 120 characters',
+      });
+    }
+
+    if (normalizedJD.length < 20) {
+      return res.status(400).json({
+        success: false,
+        message: 'Job description is too short. Please provide at least 20 characters.',
+      });
+    }
+
+    const resume = await getOwnedResume(resumeId, req.user._id);
 
     const cachedAnalysis = await findCachedAnalysis({
       resume: resume._id,
@@ -254,9 +288,9 @@ const createCoverLetter = async (req, res, next) => {
       companyName: normalizedCompany,  // use trimmed value as cache key
       jobDescription: normalizedJD,
       style,
-    });
+    }, resume.extractedText);
 
-    if (cachedAnalysis && !req.body.forceRefresh) {
+    if (cachedAnalysis && !body.forceRefresh) {
       return res.status(200).json({
         success: true,
         message: 'Using cached cover letter',
@@ -281,6 +315,7 @@ const createCoverLetter = async (req, res, next) => {
       resume:             resume._id,
       user:               req.user._id,
       type:               'cover_letter',
+      resumeHash:         hashText(resume.extractedText),
       companyName:        normalizedCompany,  // save trimmed value to match cache key
       jobDescription:     normalizedJD,       // save trimmed value to match cache key
       style:              style,
@@ -351,6 +386,9 @@ const getHistory = async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────
 const getAnalysisById = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid analysis ID' });
+    }
     const analysis = await Analysis.findById(req.params.id);
 
     if (!analysis) {
@@ -400,7 +438,7 @@ const getDashboardStats = async (req, res, next) => {
     const totalCoverLetters = arenaCoverLetters + legacyCoverLetters;
 
     // Fetch the 5 most recent activities from ArenaHistory
-    const recentActivityRaw = await ArenaHistory.find({ userId })
+    const recentActivityRaw = await ArenaHistory.find({ userId }).select('feature winner results.model results.scores.ats results.output.matchScore input.companyName input.role input.targetRole createdAt')
       .sort({ createdAt: -1 })
       .limit(5);
 
@@ -426,12 +464,12 @@ const getDashboardStats = async (req, res, next) => {
         color = 'text-warning';
       } else if (activity.feature === 'cover_letter') {
         title = 'Cover Letter Generated';
-        desc = `Tailored for ${activity.input?.role || 'role'} at ${activity.input?.companyName || 'company'}`;
+        desc = `Tailored for ${activity.input?.targetRole || activity.input?.role || 'role'} at ${activity.input?.companyName || 'company'}`;
         icon = 'FileText';
         color = 'text-accent-violet';
       } else if (activity.feature === 'outreach') {
         title = 'Cold Outreach Drafted';
-        desc = `Message for ${activity.input?.role || 'role'} at ${activity.input?.companyName || 'company'}`;
+        desc = `Message for ${activity.input?.targetRole || activity.input?.role || 'role'} at ${activity.input?.companyName || 'company'}`;
         icon = 'Send';
         color = 'text-blue-400';
       } else if (activity.feature === 'interview_prep') {

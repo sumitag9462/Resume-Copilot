@@ -1,4 +1,5 @@
-const { generateContentWithFallback } = require("./aiHelper");
+const { generateContentWithFallback, extractAndCleanJSON } = require("./aiHelper");
+const { validateFeatureOutput } = require("./OutputValidator");
 const { isSafeString } = require("../utils/validationHelper");
 
 /**
@@ -40,8 +41,7 @@ Return ONLY a JSON object with this exact structure (no markdown, no backticks, 
   const result = await generateContentWithFallback(prompt, { maxOutputTokens: 400 });
 
   const raw = result.response.text().trim();
-  const match = raw.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-  const cleaned = match ? match[0] : raw.trim();
+  const cleaned = extractAndCleanJSON(raw);
 
   let parsed;
   try {
@@ -50,12 +50,12 @@ Return ONLY a JSON object with this exact structure (no markdown, no backticks, 
     throw new Error("AI returned invalid JSON. Try again.");
   }
 
-  if (!parsed.enhanced) {
-    throw new Error("AI response missing required fields.");
+  const validation = validateFeatureOutput('resume_boost', parsed, { bulletText });
+  if (!validation.valid) {
+    throw Object.assign(new Error(`AI response failed validation: ${validation.error}`), { statusCode: 502 });
   }
 
-  parsed.enhanced = require('./groundClaims').groundClaims(bulletText, parsed.enhanced);
-  return parsed;
+  return validation.sanitizedOutput;
 };
 
 /**

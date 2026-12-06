@@ -1,7 +1,7 @@
 import React from 'react';
 import GlassCard from '../ui/GlassCard';
 import GradientButton from '../ui/GradientButton';
-import { User, Briefcase, Target, Layers } from 'lucide-react';
+import { User, Target, Layers } from 'lucide-react';
 
 export default function InterviewSetup({ 
   role, setRole, 

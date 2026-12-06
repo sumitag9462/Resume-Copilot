@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Filter, SlidersHorizontal, ChevronDown, Check } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 const filterCategories = [
   { id: 'type', label: 'Job Type', options: ['Full-time', 'Contract', 'Internship'] },

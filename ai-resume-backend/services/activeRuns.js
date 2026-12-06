@@ -21,6 +21,8 @@ class ActiveRuns {
       timer.unref?.();
     });
     const work = Promise.resolve().then(() => execute(controller.signal));
+    // Prevent late post-timeout rejections from surfacing as unhandledRejection.
+    work.catch(() => {});
     const promise = Promise.race([work, expiry]).finally(() => {
       clearTimeout(timer);
       if (this.entries.get(key) === promise) this.entries.delete(key);

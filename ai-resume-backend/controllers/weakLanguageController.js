@@ -6,25 +6,34 @@
 
 const { analyzeWeakLanguage } = require("../services/weakLanguageService");
 const Resume = require("../models/Resume"); // adjust path if your model name differs
+const { isSafeString, isValidObjectId } = require("../utils/validationHelper");
 
 // POST /api/weak-language/text
 // Body: { text: "..." }  ← user pastes resume text directly
 const analyzeText = async (req, res) => {
   try {
-    const { text } = req.body;
+    const { text } = req.body || {};
 
-    if (!text || typeof text !== 'string' || text.trim().length < 20) {
+    if (!isSafeString(text, 20, 50000)) {
       return res.status(400).json({
         success: false,
-        message: "Please provide at least 20 characters of resume text.",
+        message: "Please provide between 20 and 50,000 characters of resume text.",
       });
     }
 
     const result = await analyzeWeakLanguage(text);
     return res.status(200).json({ success: true, data: result });
   } catch (error) {
-    console.error("Weak language analysis error:", error.message);
-    return res.status(500).json({ success: false, message: "Analysis failed.", error: error.message });
+    if (process.env.NODE_ENV !== 'test') console.error("Weak language analysis error:", error.message);
+    const status = Number.isInteger(error?.statusCode) && error.statusCode >= 400
+      ? error.statusCode
+      : (error instanceof SyntaxError || /json|parse|invalid ai/i.test(error?.message || ''))
+        ? 502
+        : 500;
+    const message = status === 500
+      ? "Weak language analysis failed."
+      : (error.message || "AI service unavailable.");
+    return res.status(status).json({ success: false, message });
   }
 };
 
@@ -33,6 +42,9 @@ const analyzeText = async (req, res) => {
 const analyzeByResumeId = async (req, res) => {
   try {
     const { resumeId } = req.params;
+    if (!isValidObjectId(resumeId)) {
+      return res.status(400).json({ success: false, message: "Invalid resumeId parameter." });
+    }
 
     const resume = await Resume.findOne({ _id: resumeId, user: req.user._id });
     if (!resume) {
@@ -51,8 +63,16 @@ const analyzeByResumeId = async (req, res) => {
       resumeName: resume.fileName || resume.originalName,
     });
   } catch (error) {
-    console.error("Weak language analysis error:", error.message);
-    return res.status(500).json({ success: false, message: "Analysis failed.", error: error.message });
+    if (process.env.NODE_ENV !== 'test') console.error("Weak language analysis error:", error.message);
+    const status = Number.isInteger(error?.statusCode) && error.statusCode >= 400
+      ? error.statusCode
+      : (error instanceof SyntaxError || /json|parse|invalid ai/i.test(error?.message || ''))
+        ? 502
+        : 500;
+    const message = status === 500
+      ? "Weak language analysis failed."
+      : (error.message || "AI service unavailable.");
+    return res.status(status).json({ success: false, message });
   }
 };
 

@@ -2,7 +2,7 @@ import React from 'react';
 import GlassCard from '../ui/GlassCard';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export default function LiveTranscript({ activeQuestionIndex, questions = [] }) {
+export default function LiveTranscript({ activeQuestionIndex: _activeQuestionIndex, questions = [] }) {
   // Mock transcript data
   const transcript = [
     { role: 'ai', text: "Hello! I'm Alex. Let's start with your background. " + (questions[0]?.question || "Can you tell me about yourself?") },

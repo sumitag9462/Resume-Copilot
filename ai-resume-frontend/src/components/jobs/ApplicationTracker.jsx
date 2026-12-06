@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Building2, DollarSign, GripVertical } from 'lucide-react';
-import GlassCard from '../ui/GlassCard';
 
 const initialColumns = {
   saved: {
